@@ -54,7 +54,7 @@ export default {
         secret_token: env.WEBHOOK_SECRET,
         allowed_updates: ['message', 'edited_message', 'callback_query', 'my_chat_member'],
       });
-      await tg(env, 'setMyCommands', { commands: [{ command: 'app', description: 'Открыть мини-приложение' }] });
+      const cmdsDm = await tg(env, 'setMyCommands', { commands: [{ command: 'app', description: 'Открыть мини-приложение' }] });
       const cmds = await tg(env, 'setMyCommands', {
         scope: { type: 'chat', chat_id: Number(env.GROUP_ID) },
         commands: [
@@ -69,7 +69,14 @@ export default {
       });
       const schema = await ensureSchema(env);
       const me = await tg(env, 'getMe', {});
-      return new Response(JSON.stringify({ set, cmds, menu, schema, me }, null, 2));
+      if (url.searchParams.has('json')) {
+        return new Response(JSON.stringify({ set, cmdsDm, cmds, menu, schema, me }, null, 2), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      return new Response(setupPage({ origin: url.origin, set, cmdsDm, cmds, menu, schema, me }), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -731,6 +738,69 @@ async function botName(env) {
 }
 
 // Создаёт недостающие колонки и таблицы (ошибки «уже существует» безвредны)
+// Страница /setup: таблица с галочками вместо сырого JSON (сырой ответ: добавить &json=1 к адресу)
+function setupPage({ origin, set, cmdsDm, cmds, menu, schema, me }) {
+  const tgRow = (name, r, okNote) => ({ name, ok: !!r?.ok, note: r?.ok ? okNote : r?.description || 'нет ответа от Telegram' });
+  const tgRows = [
+    tgRow('Вебхук', set, 'установлен: ' + origin),
+    tgRow('Команды бота в личке', cmdsDm, 'обновлены'),
+    tgRow('Команды в группе', cmds, 'обновлены'),
+    tgRow('Кнопка «Меню»', menu, 'мини-приложение подключено'),
+    tgRow('Бот', me, me?.result ? `${me.result.first_name || ''} (@${me.result.username || ''})` : ''),
+  ];
+  // «колонка уже есть» — это норма: ALTER TABLE ADD COLUMN в SQLite не умеет «если нет»
+  const dbRows = Object.entries(schema || {}).map(([name, v]) => {
+    if (v === 'ok') return { name, ok: true, note: 'готово' };
+    if (/duplicate column name|already exists/i.test(v)) return { name, ok: true, note: 'уже есть' };
+    return { name, ok: false, note: String(v) };
+  });
+  const dbBad = dbRows.filter((r) => !r.ok).length;
+  const bad = tgRows.filter((r) => !r.ok).length + dbBad;
+
+  const mark = (ok) => `<span class="mk ${ok ? 'y' : 'n'}">${ok ? '✓' : '✕'}</span>`;
+  const line = (r) => `<tr><td>${mark(r.ok)}</td><td>${esc(r.name)}</td><td class="nt">${esc(r.note)}</td></tr>`;
+  const dbSummary = {
+    name: 'База данных',
+    ok: !dbBad,
+    note: dbBad ? `ошибок: ${dbBad} из ${dbRows.length}` : `все проверки пройдены (${dbRows.length})`,
+  };
+
+  return `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Настройка бота</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--tx:#14171a;--mut:#6b7280;--ok:#1f9d55;--okbg:#e3f6ea;--bad:#d93f3f;--badbg:#fde8e8;--ln:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#111316;--card:#1a1d21;--tx:#eceff1;--mut:#9aa3ad;--ok:#43c47a;--okbg:#17301f;--bad:#ff6b6b;--badbg:#3a1c1c;--ln:#2a2e34}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:20px 14px}
+.w{max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:0 0 14px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:18px 4px 6px}
+.sum{display:flex;gap:10px;align-items:center;padding:14px 16px;border-radius:16px;font-weight:600;font-size:16px}
+.sum.y{background:var(--okbg);color:var(--ok)}.sum.n{background:var(--badbg);color:var(--bad)}
+.card{background:var(--card);border-radius:16px;padding:2px 14px}
+table{width:100%;border-collapse:collapse}
+td{padding:11px 0;border-bottom:1px solid var(--ln);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child{width:34px}
+.mk{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700}
+.mk.y{background:var(--ok)}.mk.n{background:var(--bad)}
+.nt{color:var(--mut);text-align:right;word-break:break-word;padding-left:10px}
+summary{cursor:pointer;color:var(--mut);padding:11px 0;font-size:14px}
+.ft{color:var(--mut);font-size:12px;margin:16px 4px 0}
+</style></head><body><div class="w">
+<h1>Настройка бота</h1>
+<div class="sum ${bad ? 'n' : 'y'}">${mark(!bad)}<span>${bad ? `Есть ошибки: ${bad}` : 'Всё в порядке'}</span></div>
+<h2>Telegram</h2>
+<div class="card"><table>${tgRows.map(line).join('')}</table></div>
+<h2>База данных</h2>
+<div class="card"><table>${line(dbSummary)}</table>
+<details${dbBad ? ' open' : ''}><summary>Подробнее (${dbRows.length})</summary><table>${dbRows.map(line).join('')}</table></details></div>
+<p class="ft">Сырой ответ: добавьте &amp;json=1 к адресу.</p>
+</div></body></html>`;
+}
+
 async function ensureSchema(env) {
   const out = {};
   const run = async (name, sql) => {
