@@ -882,12 +882,13 @@ async function listPins(env, viewerId, isAdm) {
 
 // Данные для /api/me и /api/bootstrap (одни и те же, чтобы ответы не расходились)
 async function loadMe(env, isAdmin) {
-  const [qr, header, bot] = await Promise.all([
+  const [qr, header, bot, banner] = await Promise.all([
     DB(env).prepare("SELECT 1 AS x FROM settings WHERE key = 'qr'").first(),
     getHeader(env),
     botName(env),
+    getBannerInfo(env, isAdmin),
   ]);
-  return { isAdmin, header, bot, qr: !!qr };
+  return { isAdmin, header, bot, qr: !!qr, banner };
 }
 
 async function loadSchedule(env) {
@@ -914,6 +915,42 @@ async function loadAvatarLog(env) {
     const nm = userLabel(r);
     return { id: r.id, ref: await refFor(r.user_id, env), name: nm, initial: nm.charAt(0).toUpperCase(), at: r.created_at, actual: !!r.actual };
   }));
+}
+
+// ---------- рекламный баннер ----------
+const BANNER_MIMES = ['image/webp', 'image/jpeg', 'image/png'];
+
+async function getBannerMeta(env) {
+  const raw = await getSetting(env, 'banner_meta');
+  if (!raw) return { url: '', hidden: false, v: 0, mime: 'image/webp' };
+  try {
+    const m = JSON.parse(raw);
+    return {
+      url: typeof m.url === 'string' ? m.url : '',
+      hidden: !!m.hidden,
+      v: Number(m.v) || 0,
+      mime: BANNER_MIMES.includes(m.mime) ? m.mime : 'image/webp',
+    };
+  } catch {
+    return { url: '', hidden: false, v: 0, mime: 'image/webp' };
+  }
+}
+
+async function getBannerInfo(env, isAdmin) {
+  const exists = !!(await DB(env).prepare("SELECT 1 AS x FROM settings WHERE key = 'banner_img'").first());
+  const meta = await getBannerMeta(env);
+  if (!exists) return isAdmin ? { exists: false, hidden: false, url: meta.url, v: 0 } : null;
+  if (meta.hidden && !isAdmin) return null;
+  return { exists: true, hidden: meta.hidden, url: meta.url, v: meta.v || 1 };
+}
+
+function normalizeBannerUrl(raw) {
+  let u = typeof raw === 'string' ? raw.trim() : '';
+  if (!u) return '';
+  if (/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(u)) u = 'https://t.me/' + u.slice(1);
+  else if (/^(t\.me|telegram\.me)\//i.test(u)) u = 'https://' + u;
+  if (u.length > 300 || !/^https?:\/\/\S+$/i.test(u)) return null;
+  return u;
 }
 
 async function photoResponse(env, userId) {
@@ -1100,6 +1137,46 @@ async function handleApi(request, env) {
         if (!isAdmin) return json({ error: 'forbidden' }, 403);
         await delSetting(env, 'qr');
         return json({ ok: true });
+      }
+    }
+
+    // Рекламный баннер: смотрят все (если не скрыт), загружает/скрывает/удаляет только владелец
+    if (path === '/api/banner') {
+      if (request.method === 'GET') {
+        const meta = await getBannerMeta(env);
+        if (meta.hidden && !isAdmin) return new Response(null, { status: 404 });
+        const img = await getSetting(env, 'banner_img');
+        if (!img) return new Response(null, { status: 404 });
+        return new Response(Uint8Array.from(atob(img), (c) => c.charCodeAt(0)), {
+          headers: { 'Content-Type': meta.mime, 'Cache-Control': 'private, max-age=3600' },
+        });
+      }
+      if (!isAdmin) return json({ error: 'forbidden' }, 403);
+      if (request.method === 'POST') {
+        const b = await request.json().catch(() => ({}));
+        const meta = await getBannerMeta(env);
+        if (typeof b.url === 'string') {
+          const u = normalizeBannerUrl(b.url);
+          if (u === null) return json({ error: 'Некорректная ссылка баннера' }, 400);
+          meta.url = u;
+        }
+        if (typeof b.img === 'string') {
+          const mime = BANNER_MIMES.includes(b.mime) ? b.mime : 'image/webp';
+          if (!b.img || b.img.length > 750000 || !/^[A-Za-z0-9+/=]+$/.test(b.img)) {
+            return json({ error: 'Файл баннера слишком большой или повреждён' }, 400);
+          }
+          await setSetting(env, 'banner_img', b.img);
+          meta.mime = mime;
+          meta.v = Date.now();
+        }
+        if (typeof b.hidden === 'boolean') meta.hidden = b.hidden;
+        await setSetting(env, 'banner_meta', JSON.stringify(meta));
+        return json({ ok: true, banner: await getBannerInfo(env, true) });
+      }
+      if (request.method === 'DELETE') {
+        await delSetting(env, 'banner_img');
+        await delSetting(env, 'banner_meta');
+        return json({ ok: true, banner: await getBannerInfo(env, true) });
       }
     }
 
