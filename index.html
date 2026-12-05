@@ -7,7 +7,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      /* Оригинальная адаптивная палитра Telegram */
+      /* Адаптивная палитра Telegram */
       --bg: var(--tg-theme-secondary-bg-color, #f1f1f4);
       --card: var(--tg-theme-bg-color, #ffffff);
       --tx: var(--tg-theme-text-color, #111111);
@@ -16,13 +16,14 @@
       --act: var(--tg-theme-button-text-color, #ffffff);
       --ac-rgb: 47, 128, 237;
       --page: var(--bg);
+      --page-rgb: 241, 241, 244;
 
       /* Liquid Glass — оптические слои, преломление и тени (Light) */
       --lg-surface: rgba(255, 255, 255, 0.56);
-      --lg-surface-strong: rgba(255, 255, 255, 0.72);
+      --lg-surface-strong: rgba(255, 255, 255, 0.68);
       --lg-surface-soft: rgba(255, 255, 255, 0.42);
-      --lg-dock: rgba(255, 255, 255, 0.56);
-      --lg-pill: rgba(255, 255, 255, 0.84);
+      --lg-dock: rgba(255, 255, 255, 0.44);
+      --lg-pill: rgba(255, 255, 255, 0.80);
       --lg-input-bg: rgba(255, 255, 255, 0.48);
       --lg-input-focus: rgba(255, 255, 255, 0.88);
       --lg-sep: rgba(0, 0, 0, 0.08);
@@ -53,33 +54,33 @@
       );
       --lg-lens-glare: linear-gradient(
         165deg,
-        rgba(255, 255, 255, 0.62) 0%,
-        rgba(255, 255, 255, 0.16) 32%,
+        rgba(255, 255, 255, 0.60) 0%,
+        rgba(255, 255, 255, 0.15) 32%,
         rgba(255, 255, 255, 0.00) 56%,
-        rgba(255, 255, 255, 0.24) 100%
+        rgba(255, 255, 255, 0.22) 100%
       );
 
-      /* Глубокие объёмные многослойные тени */
+      /* Сбалансированные многослойные тени (отрицательный spread исключает обрезку по краям) */
       --lg-shadow-win:
-        0 18px 42px -10px rgba(15, 23, 42, 0.13),
-        0 6px 16px -4px rgba(15, 23, 42, 0.07),
+        0 16px 26px -12px rgba(15, 23, 42, 0.15),
+        0 6px 14px -5px rgba(15, 23, 42, 0.08),
         0 1px 3px rgba(15, 23, 42, 0.05);
       --lg-shadow-card:
-        0 12px 28px -8px rgba(15, 23, 42, 0.11),
-        0 4px 10px -3px rgba(15, 23, 42, 0.06),
+        0 12px 22px -10px rgba(15, 23, 42, 0.12),
+        0 4px 10px -4px rgba(15, 23, 42, 0.06),
         0 1px 2px rgba(15, 23, 42, 0.04);
       --lg-shadow-btn:
-        0 10px 24px -6px rgba(15, 23, 42, 0.15),
-        0 4px 10px -2px rgba(15, 23, 42, 0.08),
-        0 1px 2px rgba(15, 23, 42, 0.06);
+        0 9px 18px -7px rgba(15, 23, 42, 0.16),
+        0 3px 8px -3px rgba(15, 23, 42, 0.08),
+        0 1px 2px rgba(15, 23, 42, 0.05);
       --lg-shadow-dock:
-        0 18px 40px -8px rgba(15, 23, 42, 0.18),
-        0 6px 16px -4px rgba(15, 23, 42, 0.09),
+        0 14px 26px -10px rgba(15, 23, 42, 0.20),
+        0 5px 12px -4px rgba(15, 23, 42, 0.10),
         0 1px 3px rgba(15, 23, 42, 0.05);
 
       --lg-blur-win: blur(28px) saturate(195%) contrast(1.03);
       --lg-blur-btn: blur(20px) saturate(200%) brightness(1.03);
-      --lg-blur-dock: blur(36px) saturate(215%) contrast(1.05);
+      --lg-blur-dock: blur(26px) saturate(215%) contrast(1.04);
 
       --r-xl: 32px;
       --r-lg: 24px;
@@ -88,11 +89,12 @@
     }
 
     html[data-theme="dark"] {
+      --page-rgb: 24, 26, 32;
       --lg-surface: rgba(34, 38, 48, 0.56);
-      --lg-surface-strong: rgba(46, 51, 64, 0.68);
+      --lg-surface-strong: rgba(46, 51, 64, 0.64);
       --lg-surface-soft: rgba(255, 255, 255, 0.07);
-      --lg-dock: rgba(28, 32, 42, 0.62);
-      --lg-pill: rgba(255, 255, 255, 0.16);
+      --lg-dock: rgba(28, 32, 42, 0.48);
+      --lg-pill: rgba(255, 255, 255, 0.17);
       --lg-input-bg: rgba(255, 255, 255, 0.08);
       --lg-input-focus: rgba(255, 255, 255, 0.14);
       --lg-sep: rgba(255, 255, 255, 0.11);
@@ -129,18 +131,18 @@
       );
 
       --lg-shadow-win:
-        0 20px 46px -8px rgba(0, 0, 0, 0.50),
-        0 8px 18px -4px rgba(0, 0, 0, 0.34),
+        0 16px 28px -12px rgba(0, 0, 0, 0.56),
+        0 6px 14px -5px rgba(0, 0, 0, 0.36),
         0 1px 4px rgba(0, 0, 0, 0.25);
       --lg-shadow-card:
-        0 14px 32px -6px rgba(0, 0, 0, 0.44),
-        0 4px 12px -2px rgba(0, 0, 0, 0.30);
+        0 12px 24px -10px rgba(0, 0, 0, 0.48),
+        0 4px 10px -4px rgba(0, 0, 0, 0.30);
       --lg-shadow-btn:
-        0 10px 24px -4px rgba(0, 0, 0, 0.48),
-        0 3px 8px -1px rgba(0, 0, 0, 0.32);
+        0 9px 18px -7px rgba(0, 0, 0, 0.52),
+        0 3px 8px -3px rgba(0, 0, 0, 0.34);
       --lg-shadow-dock:
-        0 20px 46px -6px rgba(0, 0, 0, 0.58),
-        0 6px 18px -4px rgba(0, 0, 0, 0.38);
+        0 16px 28px -10px rgba(0, 0, 0, 0.62),
+        0 6px 14px -4px rgba(0, 0, 0, 0.40);
     }
 
     * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -160,11 +162,11 @@
       font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
       height: var(--tg-viewport-height, 100vh);
       overflow: hidden;
-      padding: 6px 14px calc(env(safe-area-inset-bottom, 0px) + 12px);
+      padding: 0;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Очень мягкий внутренний свет строго внутри области (не касается верхнего края под шапкой Info) */
+    /* Очень мягкий внутренний свет строго внутри области */
     .ambient {
       position: fixed;
       inset: 14% -10% 6% -10%;
@@ -179,10 +181,8 @@
       position: relative;
       z-index: 1;
       height: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      max-width: 480px;
+      width: 100%;
+      max-width: 500px;
       margin: 0 auto;
     }
 
@@ -196,6 +196,94 @@
       stroke-width: 1.75;
       stroke-linecap: round;
       stroke-linejoin: round;
+    }
+
+    /* =================================================================
+       БЕСШОВНОЕ ПРОГРЕССИВНОЕ РАЗМЫТИЕ У ВЕРХНЕЙ И НИЖНЕЙ КРОМОК
+       ================================================================= */
+    .top-blur {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 54px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .top-blur.home-fade {
+      opacity: 0;
+      transition: opacity .16s ease-out;
+    }
+    .top-blur.tall {
+      height: 78px;
+    }
+    .top-blur .tb-1,
+    .top-blur .tb-2,
+    .top-blur .tb-3 {
+      position: absolute;
+      inset: 0;
+    }
+    .top-blur .tb-1 {
+      backdrop-filter: blur(6px) saturate(145%);
+      -webkit-backdrop-filter: blur(6px) saturate(145%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 42%, rgba(0, 0, 0, 0.35) 74%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, rgba(0, 0, 0, 0.35) 74%, transparent 100%);
+    }
+    .top-blur .tb-2 {
+      backdrop-filter: blur(14px) saturate(170%);
+      -webkit-backdrop-filter: blur(14px) saturate(170%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 24%, rgba(0, 0, 0, 0.34) 56%, transparent 86%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 24%, rgba(0, 0, 0, 0.34) 56%, transparent 86%);
+    }
+    .top-blur .tb-3 {
+      backdrop-filter: blur(26px) saturate(185%);
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 14%, rgba(0, 0, 0, 0.40) 40%, transparent 72%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 14%, rgba(0, 0, 0, 0.40) 40%, transparent 72%);
+    }
+    /* Незаметная вуаль поверх размытия: 100% цвет фона у самого края (0..16%), полностью убирает полоску стыка */
+    .top-blur .tb-veil {
+      position: absolute;
+      top: -2px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(
+        to bottom,
+        var(--page) 0%,
+        var(--page) 16%,
+        rgba(var(--page-rgb), 0.92) 28%,
+        rgba(var(--page-rgb), 0.72) 42%,
+        rgba(var(--page-rgb), 0.42) 58%,
+        rgba(var(--page-rgb), 0.16) 74%,
+        rgba(var(--page-rgb), 0.04) 88%,
+        rgba(var(--page-rgb), 0) 100%
+      );
+    }
+
+    /* Деликатное размытие нижней кромки (контент при этом отчётливо просвечивает сквозь док) */
+    .bottom-blur {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: calc(env(safe-area-inset-bottom, 0px) + 56px);
+      pointer-events: none;
+      z-index: 20;
+    }
+    .bottom-blur .bb-1 {
+      position: absolute;
+      inset: 0;
+      backdrop-filter: blur(7px) saturate(150%);
+      -webkit-backdrop-filter: blur(7px) saturate(150%);
+      background: linear-gradient(
+        to top,
+        rgba(var(--page-rgb), 0.56) 0%,
+        rgba(var(--page-rgb), 0.20) 44%,
+        rgba(var(--page-rgb), 0) 100%
+      );
+      mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.55) 38%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.55) 38%, transparent 100%);
     }
 
     /* =================================================================
@@ -216,7 +304,7 @@
         inset 0 -5px 12px -4px var(--lg-rim-bottom),
         inset 2.5px 0 6px -2px var(--lg-rim-side),
         inset -2.5px 0 6px -2px var(--lg-refract-deep),
-        /* Внешняя объёмная тень */
+        /* Внешняя объёмная тень (без обрезки) */
         var(--lg-shadow-card);
     }
 
@@ -259,12 +347,12 @@
     }
 
     /* =================================================================
-       СТЕКЛЯННЫЕ КНОПКИ-ЛИНЗЫ (искажение по краям + многослойный blur + тени)
+       СТЕКЛЯННЫЕ КНОПКИ-ЛИНЗЫ И ПАРЯЩИЕ ВЕРХНИЕ КАПСУЛЫ
        ================================================================= */
-    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .cal-chip, .btn.ghost {
+    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .cal-chip, .btn.ghost,
+    .sh .sec, .sub-head .stitle {
       position: relative;
       isolation: isolate;
-      overflow: hidden;
       background: var(--lg-surface-strong);
       backdrop-filter: var(--lg-blur-btn);
       -webkit-backdrop-filter: var(--lg-blur-btn);
@@ -282,8 +370,9 @@
       transition: transform .2s var(--spring), box-shadow .22s var(--spring), background .18s;
     }
 
-    /* Преломляющий ободок по краям кнопки */
-    .acts .b::before, .ib::before, .add::before, .btn::before, .hide::before, .rn::before, .cal-chip::before {
+    /* Преломляющий ободок по краям кнопок и парящих верхних надписей */
+    .acts .b::before, .ib::before, .add::before, .cnt-pill::before, .btn::before, .hide::before,
+    .rn::before, .cal-chip::before, .sh .sec::before, .sub-head .stitle::before {
       content: "";
       position: absolute;
       inset: -1px;
@@ -298,7 +387,8 @@
     }
 
     /* Внутренний выпуклый световой блик линзы */
-    .acts .b::after, .ib::after, .add::after, .btn::after {
+    .acts .b::after, .ib::after, .add::after, .cnt-pill::after, .btn::after,
+    .sh .sec::after, .sub-head .stitle::after {
       content: "";
       position: absolute;
       inset: 1px;
@@ -317,54 +407,50 @@
         inset 0 2px 2px 0 var(--lg-rim-top),
         inset 0 0 12px 0 var(--lg-rim-side),
         inset 0 -1.5px 3px 0 var(--lg-refract-shade),
-        0 4px 12px -2px rgba(15, 23, 42, 0.14);
+        0 4px 12px -3px rgba(15, 23, 42, 0.14);
     }
 
     /* =================================================================
-       КОМПОНОВКА: ЧИСТАЯ ОБЛАСТЬ КОНТЕНТА НАД ДОКОМ (БЕЗ НАЕЗДА НА УГЛЫ)
+       ПОЛНОЭКРАННАЯ ПРОКРУТКА ПОД ПАРЯЩИМИ ПАНЕЛЯМИ (БЕЗ ОБРЕЗКИ ТЕНЕЙ)
        ================================================================= */
     #stage {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
+      position: relative;
+      height: 100%;
+      width: 100%;
     }
     #body {
-      flex: 1;
-      min-height: 0;
+      position: relative;
+      height: 100%;
+      width: 100%;
       display: none;
-      flex-direction: column;
-      overflow: hidden;
     }
     #list {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      overscroll-behavior: contain;
-      padding: 4px 12px 10px;
-      margin: 0 -12px;
-    }
-    #list::-webkit-scrollbar { display: none; }
-
-    /* Главная: без отрицательного нижнего отступа — баннер НИКОГДА не лезет под док */
-    #home-view {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      height: 100%;
+      width: 100%;
       overflow-x: hidden;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior: contain;
-      padding: 4px 12px 8px;
-      margin: 0 -12px;
+      padding: 74px 18px calc(env(safe-area-inset-bottom, 0px) + 106px);
+    }
+    #list::-webkit-scrollbar { display: none; }
+
+    /* Главная прокручивается сквозь весь экран, прямо за нижней панелью навигации */
+    #home-view {
+      height: 100%;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 106px);
     }
     #home-view::-webkit-scrollbar { display: none; }
 
-    /* Баннер с аккуратным стеклянным контуром и тенью */
+    /* Баннер с аккуратным стеклянным контуром и не обрезанной тенью */
     .ad-banner {
       display: none;
       flex: none;
@@ -386,16 +472,15 @@
 
     .fsep { height: 1px; background: var(--lg-sep); margin: 4px 0; }
 
-    /* Главная карточка Hero (сбалансированная высота, чтобы баннер помещался чисто) */
+    /* Главная карточка Hero (без overflow: hidden — тени кнопок и аватарки свободны) */
     .hero {
       flex: none;
       border-radius: var(--r-xl);
-      padding: 18px 16px 15px;
+      padding: 20px 16px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 15px;
-      overflow: hidden;
+      gap: 16px;
     }
     .hero > * { position: relative; z-index: 1; }
     .hero-top { display: flex; flex-direction: column; align-items: center; }
@@ -410,11 +495,12 @@
       align-items: center;
       justify-content: center;
       flex: none;
+      pointer-events: auto;
     }
 
     .av {
-      width: 78px;
-      height: 78px;
+      width: 80px;
+      height: 80px;
       border-radius: 50%;
       background: linear-gradient(145deg, rgba(var(--ac-rgb), 0.92), rgba(var(--ac-rgb), 0.72));
       color: var(--act);
@@ -427,7 +513,7 @@
       overflow: hidden;
       border: 2px solid var(--lg-rim-top);
       box-shadow:
-        0 10px 24px -4px rgba(15, 23, 42, 0.22),
+        0 10px 22px -6px rgba(15, 23, 42, 0.24),
         0 2px 6px rgba(15, 23, 42, 0.10),
         inset 0 1px 2px rgba(255, 255, 255, 0.55);
     }
@@ -436,7 +522,7 @@
       height: 44px;
       font-size: 17px;
       border-width: 1.5px;
-      box-shadow: 0 5px 14px -3px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 5px 12px -4px rgba(15, 23, 42, 0.18);
     }
     .av img { width: 100%; height: 100%; object-fit: cover; }
 
@@ -511,30 +597,72 @@
     .bio p + p { margin-top: 2px; color: var(--hint); font-size: 14px; }
     .bio .none { color: var(--hint); }
 
-    /* Заголовки вкладок */
-    .sh {
-      flex: none;
+    /* =================================================================
+       ПАРЯЩАЯ ВЕРХНЯЯ ШАПКА ВКЛАДОК И ПОДСТРАНИЦ (капсулы парят над скроллом)
+       ================================================================= */
+    .sh, .sub-head {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 10px;
-      padding: 2px 4px 8px;
-      min-height: 40px;
+      padding: 12px 18px 12px;
+      pointer-events: none;
     }
-    .sec {
+    .sh {
+      justify-content: space-between;
+    }
+    .sh .sec, .sub-head .stitle {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 999px;
       font-weight: 700;
-      font-size: 22px;
+      font-size: 17px;
       letter-spacing: -0.02em;
+      color: var(--tx);
+      white-space: nowrap;
+      max-width: calc(100% - 54px);
+    }
+    .sh .sec span, .sub-head .stitle span {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .add, .cnt-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 42px;
+      padding: 0 18px;
       color: var(--ac);
       font-weight: 600;
-      font-size: 13.5px;
+      font-size: 14px;
       border-radius: 999px;
-      padding: 7px 15px;
       white-space: nowrap;
+      flex: none;
     }
-    .cnt-pill { color: var(--tx); font-size: 13px; cursor: default; }
+    .cnt-pill {
+      color: var(--tx);
+      font-size: 13.5px;
+      padding: 0 15px;
+      cursor: default;
+    }
+    .cnt-pill:empty { display: none; }
+
+    /* Внутренний подзаголовок списка (например, «Аватарки · только админам») */
+    .subsec {
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.015em;
+      color: var(--tx);
+      margin: 18px 6px 10px;
+    }
 
     /* Списки (коллеги, уведомления) */
     .row {
@@ -543,7 +671,7 @@
       gap: 12px;
       border-radius: var(--r-lg);
       padding: 11px 13px;
-      margin-bottom: 10px;
+      margin-bottom: 11px;
       transition: transform .18s var(--spring);
     }
     .row:active { transform: scale(.985); }
@@ -605,14 +733,14 @@
     .item {
       border-radius: var(--r-lg);
       padding: 14px 16px;
-      margin-bottom: 10px;
+      margin-bottom: 11px;
     }
     .item.abs-notif {
       border-color: rgba(255, 149, 0, 0.36);
       box-shadow:
         inset 0 2px 2px 0 var(--lg-rim-top),
         inset 0 -2px 4px 0 rgba(255, 149, 0, 0.14),
-        0 12px 28px -8px rgba(255, 149, 0, 0.18),
+        0 12px 22px -10px rgba(255, 149, 0, 0.22),
         var(--lg-shadow-card);
     }
     .item b {
@@ -643,16 +771,19 @@
     html[data-theme="dark"] .badge.abs { color: #ffb340; }
 
     /* =================================================================
-       ПАРЯЩИЙ СТЕКЛЯННЫЙ ДОК С ПРЕЛОМЛЕНИЕМ КРАЁВ И ОБЪЁМНОЙ ТЕНЬЮ
+       ПАРЯЩИЙ СТЕКЛЯННЫЙ ДОК ПОВЕРХ ПРОКРУЧИВАЕМОГО КОНТЕНТА
        ================================================================= */
     .dock {
-      width: 100%;
-      flex: none;
-      padding: 0 2px;
-      position: relative;
-      z-index: 10;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      pointer-events: none;
+      padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + 12px);
     }
     .nav {
+      pointer-events: auto;
       position: relative;
       isolation: isolate;
       width: 100%;
@@ -716,37 +847,31 @@
         inset 0 6px 12px -4px var(--lg-rim-side),
         inset 0 -2px 3px 0 var(--lg-refract-shade),
         inset 0 -4px 8px -3px var(--lg-rim-bottom),
-        0 8px 18px -4px rgba(15, 23, 42, 0.16),
+        0 8px 16px -6px rgba(15, 23, 42, 0.18),
         0 2px 6px rgba(15, 23, 42, 0.08);
     }
     html[data-theme="dark"] .nav button.on {
       box-shadow:
         inset 0 1.5px 1.5px 0 var(--lg-rim-top),
         inset 0 -1.5px 3px 0 rgba(0, 0, 0, 0.35),
-        0 8px 20px -4px rgba(0, 0, 0, 0.48);
+        0 8px 18px -6px rgba(0, 0, 0, 0.50);
     }
     .nav svg.i { width: 22px; height: 22px; }
 
-    /* Подстраницы и формы */
+    /* Подстраницы и формы (полноэкранный скролл за парящей шапкой) */
     .sub-wrap {
-      flex: 1;
-      min-height: 0;
+      height: 100%;
+      width: 100%;
+      overflow-x: hidden;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 4px 12px 12px;
-      margin: 0 -12px;
+      gap: 14px;
+      padding: 74px 18px calc(env(safe-area-inset-bottom, 0px) + 42px);
     }
     .sub-wrap::-webkit-scrollbar { display: none; }
-    .sub-head {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 2px 2px 0;
-      flex: none;
-    }
-    .stitle { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
     .fcard {
       border-radius: var(--r-xl);
       padding: 18px;
@@ -754,7 +879,6 @@
       flex-direction: column;
       gap: 12px;
       flex: none;
-      overflow: hidden;
     }
     .fcard > * { position: relative; z-index: 1; }
     .fgrp { display: flex; flex-direction: column; gap: 5px; }
@@ -792,7 +916,6 @@
     .btn {
       position: relative;
       isolation: isolate;
-      overflow: hidden;
       border: 1px solid rgba(255, 255, 255, 0.36);
       font: inherit;
       font-weight: 600;
@@ -807,8 +930,8 @@
         inset 0 8px 16px -6px rgba(255, 255, 255, 0.30),
         inset 0 -2px 4px 0 rgba(0, 0, 0, 0.22),
         inset 0 -5px 10px -4px rgba(255, 255, 255, 0.28),
-        0 12px 26px -6px rgba(var(--ac-rgb), 0.42),
-        0 4px 10px -2px rgba(15, 23, 42, 0.14);
+        0 10px 22px -8px rgba(var(--ac-rgb), 0.46),
+        0 4px 10px -3px rgba(15, 23, 42, 0.14);
       transition: transform .18s var(--spring), opacity .18s, box-shadow .2s;
     }
     .btn:active {
@@ -816,7 +939,7 @@
       box-shadow:
         inset 0 2px 2px rgba(255, 255, 255, 0.65),
         inset 0 -2px 4px rgba(0, 0, 0, 0.26),
-        0 5px 14px -3px rgba(var(--ac-rgb), 0.36);
+        0 5px 14px -4px rgba(var(--ac-rgb), 0.36);
     }
     .btn:disabled { opacity: .6; }
     .btn.ghost {
@@ -829,7 +952,7 @@
       box-shadow:
         inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
         inset 0 -1.5px 2px rgba(229, 72, 77, 0.18),
-        0 8px 18px -6px rgba(229, 72, 77, 0.22);
+        0 8px 16px -6px rgba(229, 72, 77, 0.22);
     }
     .btn.sm {
       padding: 10px 14px;
@@ -837,16 +960,15 @@
     }
 
     /* =================================================================
-       ГРАФИК РАБОТЫ (стеклянный календарь с линзами дней)
+       ГРАФИК РАБОТЫ (стеклянный календарь без обрезки теней)
        ================================================================= */
-    #cal { display: flex; flex-direction: column; gap: 12px; }
+    #cal { display: flex; flex-direction: column; gap: 14px; }
     .cal-card {
       border-radius: var(--r-xl);
       padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      overflow: hidden;
     }
     .cal-card > * { position: relative; z-index: 1; }
     .cal-h { display: flex; align-items: center; justify-content: space-between; }
@@ -870,7 +992,7 @@
       box-shadow:
         inset 0 1.5px 1px 0 var(--lg-rim-top),
         inset 0 -1.5px 2px 0 var(--lg-refract-deep),
-        0 3px 8px -2px rgba(15, 23, 42, 0.08);
+        0 3px 8px -3px rgba(15, 23, 42, 0.08);
       transition: transform .18s var(--spring), background .18s, box-shadow .18s;
     }
     .cal-d:active { transform: scale(.88); }
@@ -883,7 +1005,7 @@
       box-shadow:
         inset 0 1.5px 1.5px rgba(255, 255, 255, 0.52),
         inset 0 -2px 3px rgba(0, 0, 0, 0.20),
-        0 6px 16px -3px rgba(var(--ac-rgb), 0.42);
+        0 6px 14px -4px rgba(var(--ac-rgb), 0.42);
     }
     .cal-d.sick {
       background: linear-gradient(150deg, #ff5b61, #e5484d);
@@ -893,7 +1015,7 @@
       box-shadow:
         inset 0 1.5px 1.5px rgba(255, 255, 255, 0.50),
         inset 0 -2px 3px rgba(0, 0, 0, 0.20),
-        0 6px 16px -3px rgba(229, 72, 77, 0.42);
+        0 6px 14px -4px rgba(229, 72, 77, 0.42);
     }
     .cal-d.vac {
       background: linear-gradient(150deg, #3fd466, #28b44c);
@@ -903,17 +1025,17 @@
       box-shadow:
         inset 0 1.5px 1.5px rgba(255, 255, 255, 0.50),
         inset 0 -2px 3px rgba(0, 0, 0, 0.18),
-        0 6px 16px -3px rgba(52, 199, 89, 0.40);
+        0 6px 14px -4px rgba(52, 199, 89, 0.40);
     }
     .cal-d.today {
       box-shadow:
         inset 0 0 0 2px var(--ac),
-        0 4px 12px -2px rgba(var(--ac-rgb), 0.24);
+        0 4px 10px -3px rgba(var(--ac-rgb), 0.24);
     }
     .cal-d.on.today, .cal-d.sick.today, .cal-d.vac.today {
       box-shadow:
         inset 0 0 0 2px rgba(255, 255, 255, 0.88),
-        0 6px 18px -3px rgba(0, 0, 0, 0.24);
+        0 6px 16px -4px rgba(0, 0, 0, 0.24);
     }
     .cal-d.sel {
       outline: 2.5px solid var(--tx);
@@ -968,8 +1090,8 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
-      overflow: hidden;
     }
+    .cal-info > * { position: relative; z-index: 1; }
     .cal-it { font-weight: 700; font-size: 16.5px; text-transform: capitalize; letter-spacing: -0.01em; }
     .cal-line { display: flex; align-items: center; gap: 8px; word-break: break-word; font-size: 14.5px; font-weight: 500; }
 
@@ -995,7 +1117,7 @@
       box-shadow:
         inset 0 2px 1.5px 0 var(--lg-rim-top),
         inset 0 -2px 3px 0 var(--lg-refract-shade),
-        0 8px 18px -4px rgba(15, 23, 42, 0.16);
+        0 8px 16px -6px rgba(15, 23, 42, 0.16);
     }
 
     /* Блок комментария об отсутствии */
@@ -1116,7 +1238,7 @@
       box-shadow:
         inset 0 2px 1.5px var(--lg-rim-top),
         inset 0 -1.5px 3px var(--lg-refract-shade),
-        0 14px 32px -4px rgba(15, 23, 42, 0.22);
+        0 14px 28px -6px rgba(15, 23, 42, 0.22);
       transition: transform .28s var(--spring), opacity .24s;
     }
     .toast.on {
@@ -1155,6 +1277,8 @@
       avlog: '/api/avatars/log',
       schedule: '/api/schedule'
     };
+
+    var TOP_BLUR_HTML = '<div class="tb-1"></div><div class="tb-2"></div><div class="tb-3"></div><div class="tb-veil"></div>';
 
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"]/g, function(c) {
@@ -1207,7 +1331,7 @@
     }
 
     function fail(e) {
-      app.innerHTML = '<div class="empty">' + (e && e.status === 403 ? 'Нет доступа.<br>Сначала напишите боту любое сообщение.' : 'Не удалось загрузить. Закройте и откройте снова.') + '</div>';
+      app.innerHTML = '<div style="padding:18px"><div class="empty">' + (e && e.status === 403 ? 'Нет доступа.<br>Сначала напишите боту любое сообщение.' : 'Не удалось загрузить. Закройте и откройте снова.') + '</div></div>';
     }
 
     function av(ref, ch, cls) {
@@ -1245,7 +1369,7 @@
       }).join('');
     }
 
-    // Возвращена оригинальная логика палитры Telegram с бесшовным совпадением шапки Info и фона
+    // Адаптивная палитра Telegram с бесшовным совпадением шапки и фона
     function applyTheme() {
       var t = (tg && tg.themeParams) || {},
           ac = hex2rgb(t.button_color) || [47, 128, 237],
@@ -1267,7 +1391,9 @@
 
       var base = secBg || bg || (isDark ? [24, 26, 32] : [241, 241, 244]);
       var page = mix(ac, base, isDark ? 0.08 : 0.10);
+      var pageRgb = hex2rgb(page) || base;
       root.style.setProperty('--page', page);
+      root.style.setProperty('--page-rgb', pageRgb[0] + ', ' + pageRgb[1] + ', ' + pageRgb[2]);
 
       if (tg) {
         try { tg.setBackgroundColor(page); } catch(e) {}
@@ -1407,6 +1533,12 @@
       });
     }
 
+    function syncHomeBlur() {
+      var hv = $('home-view'), hb = $('home-blur');
+      if (!hv || !hb) return;
+      hb.style.opacity = Math.min(1, Math.max(0, hv.scrollTop / 18)).toFixed(3);
+    }
+
     function shell() {
       setBack(false);
       var h = me.header,
@@ -1440,9 +1572,15 @@
           '</div>' +
           '<div id="body"></div>' +
         '</div>' +
+        '<div class="top-blur home-fade" id="home-blur" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
+        '<div class="bottom-blur" aria-hidden="true"><div class="bb-1"></div></div>' +
         '<div class="dock"><nav class="nav">' +
           TABS.map(function(t) { return '<button data-tab="' + t[0] + '">' + ico(t[0]) + t[1] + '</button>'; }).join('') +
         '</nav></div>';
+
+      var hv = $('home-view');
+      if (hv) hv.addEventListener('scroll', syncHomeBlur, {passive: true});
+      syncHomeBlur();
 
       photosLoad();
       bannerLoad();
@@ -1487,21 +1625,24 @@
       [].forEach.call(app.querySelectorAll('.nav button'), function(b) {
         b.classList.toggle('on', b.getAttribute('data-tab') === tab);
       });
-      var home = $('home-view'), body = $('body');
+      var home = $('home-view'), body = $('body'), hBlur = $('home-blur');
       if (tab === 'home') {
         home.style.display = 'flex';
         body.style.display = 'none';
         body.innerHTML = '';
+        if (hBlur) { hBlur.style.display = 'block'; syncHomeBlur(); }
         bannerLoad();
         return;
       }
       home.style.display = 'none';
-      body.style.display = 'flex';
+      body.style.display = 'block';
+      if (hBlur) hBlur.style.display = 'none';
 
       if (tab === 'schedule') {
         body.innerHTML =
-          '<div class="sh"><div class="sec">График работы</div><div class="cnt-pill" id="cnt"></div></div>' +
-          '<div id="list"><div id="cal"></div></div>';
+          '<div id="list"><div id="cal"></div></div>' +
+          '<div class="top-blur tall" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
+          '<div class="sh"><div class="sec"><span>График работы</span></div><div class="cnt-pill" id="cnt"></div></div>';
         scheduleTab(my);
         return;
       }
@@ -1509,9 +1650,11 @@
       var title = TABS.filter(function(t) { return t[0] === tab; })[0][1],
           canAdd = (tab === 'notifications') && me.isAdmin;
       body.innerHTML =
-        '<div class="sh"><div class="sec">' + title + '</div>' +
+        '<div id="list"></div>' +
+        '<div class="top-blur tall" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
+        '<div class="sh"><div class="sec"><span>' + title + '</span></div>' +
         (canAdd ? '<button class="add" id="add">Добавить</button>' : '') +
-        '</div><div id="list"></div>';
+        '</div>';
       if (tab === 'notifications') content(tab, my);
       else people(tab, my);
     }
@@ -1568,9 +1711,10 @@
       app.onclick = null;
       app.innerHTML =
         '<div class="sub-wrap">' +
-          '<div class="sub-head"><button class="ib" id="bk" aria-label="Назад">' + ico('back') + '</button><div class="stitle">' + t + '</div></div>' +
           '<div class="fcard" id="sb">' + html + '</div>' +
-        '</div>';
+        '</div>' +
+        '<div class="top-blur tall" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
+        '<div class="sub-head"><button class="ib" id="bk" aria-label="Назад">' + ico('back') + '</button><div class="stitle"><span>' + t + '</span></div></div>';
       $('bk').onclick = shell;
     }
 
@@ -2042,7 +2186,7 @@
     function avatarSection() {
       if (!me.isAdmin) return '';
       var a = cache.avlog || [];
-      return '<div class="sec" style="font-size:18px;margin:16px 4px 9px">Аватарки · только админам</div>' +
+      return '<div class="subsec">Аватарки · только админам</div>' +
         (a.length ? a.map(function(e) {
           var d = new Date(e.at * 1000).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
           return '<div class="row">' + av(e.ref, e.initial, 's') +
@@ -2065,7 +2209,7 @@
     // ---- запуск: всё грузится ОДНИМ запросом /api/bootstrap ----
     if (!tg || !tg.initData) {
       applyTheme();
-      app.innerHTML = '<div class="empty">Откройте приложение через кнопку меню в Telegram.</div>';
+      app.innerHTML = '<div style="padding:18px"><div class="empty">Откройте приложение через кнопку меню в Telegram.</div></div>';
     } else {
       tg.ready();
       applyTheme();
@@ -2108,7 +2252,7 @@
       boot = go;
 
       if (saved && saved.header) start(saved);
-      else app.innerHTML = '<div class="empty">Загрузка…</div>';
+      else app.innerHTML = '<div style="padding:18px"><div class="empty">Загрузка…</div></div>';
 
       go.then(function(d) { start(d.me); warm(); })
         .catch(function(e) {
