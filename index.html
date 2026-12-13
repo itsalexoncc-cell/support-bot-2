@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <title>Смарт Деним</title>
+  <title>Рабочий бот</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -289,7 +289,7 @@
     /* =================================================================
        СТЕКЛЯННЫЕ ОКНА И КАРТОЧКИ С ПРЕЛОМЛЕНИЕМ ПО КРАЯМ И ТЕНЯМИ
        ================================================================= */
-    .glass, .hero, .fcard, .row, .item, .empty {
+    .glass, .hero, .fcard, .row, .item, .empty, .lock-card {
       position: relative;
       isolation: isolate;
       background: var(--lg-surface);
@@ -308,7 +308,7 @@
         var(--lg-shadow-card);
     }
 
-    .hero, .fcard, .cal-card {
+    .hero, .fcard, .cal-card, .lock-card {
       box-shadow:
         inset 0 2px 2.5px 0 var(--lg-rim-top),
         inset 0 10px 22px -8px var(--lg-rim-side),
@@ -320,7 +320,7 @@
     }
 
     /* Призматическая преломляющая кромка окна (эффект изогнутого края линзы) */
-    .hero::before, .fcard::before, .cal-card::before, .cal-info::before,
+    .hero::before, .fcard::before, .cal-card::before, .cal-info::before, .lock-card::before,
     .row::before, .item::before, .dlg-box::before, .nav::before {
       content: "";
       position: absolute;
@@ -336,7 +336,7 @@
     }
 
     /* Внутренний глянцевый изгиб света на поверхности окна */
-    .hero::after, .fcard::after, .cal-card::after {
+    .hero::after, .fcard::after, .cal-card::after, .lock-card::after {
       content: "";
       position: absolute;
       inset: 1px;
@@ -349,7 +349,7 @@
     /* =================================================================
        СТЕКЛЯННЫЕ КНОПКИ-ЛИНЗЫ И ПАРЯЩИЕ ВЕРХНИЕ КАПСУЛЫ
        ================================================================= */
-    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .cal-chip, .btn.ghost,
+    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .acc, .cal-chip, .btn.ghost,
     .sh .sec, .sub-head .stitle {
       position: relative;
       isolation: isolate;
@@ -372,7 +372,7 @@
 
     /* Преломляющий ободок по краям кнопок и парящих верхних надписей */
     .acts .b::before, .ib::before, .add::before, .cnt-pill::before, .btn::before, .hide::before,
-    .rn::before, .cal-chip::before, .sh .sec::before, .sub-head .stitle::before {
+    .rn::before, .acc::before, .cal-chip::before, .sh .sec::before, .sub-head .stitle::before {
       content: "";
       position: absolute;
       inset: -1px;
@@ -401,7 +401,7 @@
     }
 
     /* Активное нажатие — сжатие стеклянной капли */
-    .acts button:active .b, .ib:active, .add:active, .hide:active, .rn:active, .cal-chip:active {
+    .acts button:active .b, .ib:active, .add:active, .hide:active, .rn:active, .acc:active, .cal-chip:active {
       transform: scale(.92);
       box-shadow:
         inset 0 2px 2px 0 var(--lg-rim-top),
@@ -685,7 +685,13 @@
     .nm b { font-size: 15.5px; font-weight: 600; }
     .nm small { color: var(--hint); font-size: 13px; margin-top: 1px; }
 
-    .hide, .rn {
+    .row-acts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+    .hide, .rn, .acc {
       color: var(--ac);
       width: 36px;
       height: 36px;
@@ -695,7 +701,24 @@
       justify-content: center;
       flex: none;
     }
-    .hide svg.i, .rn svg.i { width: 18px; height: 18px; }
+    .hide svg.i, .rn svg.i, .acc svg.i { width: 18px; height: 18px; }
+    .acc:not(.on) { color: var(--hint); }
+    .acc.on {
+      color: #1f9d55;
+      background: rgba(52, 199, 89, 0.16);
+      border-color: rgba(52, 199, 89, 0.36);
+    }
+    html[data-theme="dark"] .acc.on {
+      color: #4ade80;
+      background: rgba(52, 199, 89, 0.22);
+      border-color: rgba(52, 199, 89, 0.40);
+    }
+    .st-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
     .del svg { pointer-events: none; }
 
     .stt {
@@ -706,7 +729,139 @@
       display: inline-block;
     }
     .stt.on { color: #1f9d55; background: rgba(52, 199, 89, 0.16); border: 1px solid rgba(52, 199, 89, 0.28); }
+    html[data-theme="dark"] .stt.on { color: #4ade80; }
     .stt.off { color: #e5484d; background: rgba(229, 72, 77, 0.15); border: 1px solid rgba(229, 72, 77, 0.28); }
+    .stt.lock { color: var(--hint); background: var(--lg-surface-soft); border: 1px solid var(--lg-border); }
+
+    /* =================================================================
+       ЗАГЛУШКА: ДОСТУП ТОЛЬКО ДЛЯ ДЕЙСТВУЮЩИХ КОЛЛЕГ
+       ================================================================= */
+    .lock-wrap {
+      height: 100%;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 24px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    }
+    .lock-wrap::-webkit-scrollbar { display: none; }
+    .lock-card {
+      width: 100%;
+      border-radius: var(--r-xl);
+      padding: 30px 22px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+    }
+    .lock-card > * { position: relative; z-index: 1; }
+    .lock-ico {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ac);
+      background: linear-gradient(155deg, rgba(var(--ac-rgb), 0.20) 0%, rgba(var(--ac-rgb), 0.06) 100%);
+      border: 1px solid rgba(var(--ac-rgb), 0.28);
+      box-shadow:
+        inset 0 2px 2px 0 var(--lg-rim-top),
+        inset 0 -3px 6px 0 rgba(var(--ac-rgb), 0.14),
+        0 14px 28px -10px rgba(var(--ac-rgb), 0.34),
+        0 4px 12px -4px rgba(15, 23, 42, 0.10);
+    }
+    .lock-ico svg.i {
+      width: 38px;
+      height: 38px;
+      stroke-width: 1.65;
+    }
+    .lock-bot {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--hint);
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--lg-surface-soft);
+      border: 1px solid var(--lg-border);
+      box-shadow: inset 0 1px 1px 0 var(--lg-rim-top);
+    }
+    .lock-title {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.24;
+      color: var(--tx);
+    }
+    .lock-desc {
+      font-size: 15px;
+      line-height: 1.46;
+      color: var(--hint);
+      max-width: 310px;
+    }
+    .lock-chat-note {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      padding: 13px 15px;
+      margin-top: 2px;
+      border-radius: 20px;
+      background: rgba(52, 199, 89, 0.11);
+      border: 1px solid rgba(52, 199, 89, 0.28);
+      box-shadow: inset 0 1.5px 1px 0 var(--lg-rim-top);
+    }
+    html[data-theme="dark"] .lock-chat-note {
+      background: rgba(52, 199, 89, 0.14);
+      border-color: rgba(52, 199, 89, 0.32);
+    }
+    .lock-chat-ic {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #1f9d55;
+      background: rgba(52, 199, 89, 0.18);
+      border: 1px solid rgba(52, 199, 89, 0.30);
+    }
+    html[data-theme="dark"] .lock-chat-ic { color: #4ade80; }
+    .lock-chat-ic svg.i { width: 20px; height: 20px; }
+    .lock-chat-tx {
+      flex: 1;
+      min-width: 0;
+    }
+    .lock-chat-tx b {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--tx);
+    }
+    .lock-chat-tx span {
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--hint);
+    }
+    .lock-card .btn {
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .lock-card .btn svg.i {
+      width: 19px;
+      height: 19px;
+    }
 
     .del svg.i { width: 17px; height: 17px; display: block; }
     .item b span.del {
@@ -1428,7 +1583,11 @@
       eyeoff: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/>',
       home: '<path d="M4 11l8-7 8 7"/><path d="M6.5 9.5V19.5h11V9.5"/>',
       colleagues: '<circle cx="9.5" cy="9" r="3"/><path d="M4 19c.5-3 2.8-4.5 5.5-4.5s5 1.5 5.5 4.5"/><path d="M16 6.2a3 3 0 010 5.6M18 14.8c1.6.6 2.6 1.9 3 4.2"/>',
-      notifications: '<path d="M7 17v-6a5 5 0 0110 0v6"/><path d="M5 17h14"/><path d="M10.5 20.5h3"/>'
+      notifications: '<path d="M7 17v-6a5 5 0 0110 0v6"/><path d="M5 17h14"/><path d="M10.5 20.5h3"/>',
+      lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+      unlock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 017.5-1.9"/>',
+      shieldLock: '<path d="M12 2.8l7.2 3v5.4c0 4.8-3.1 8.5-7.2 10-4.1-1.5-7.2-5.2-7.2-10V5.8L12 2.8z"/><rect x="8.8" y="11.2" width="6.4" height="5" rx="1.3"/><path d="M10.2 11.2V9.8a1.8 1.8 0 013.6 0v1.4"/>',
+      chat: '<path d="M20 11.5a7.5 7.5 0 01-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1120 11.5z"/>'
     };
     function ico(k) { return '<svg class="i" viewBox="0 0 24 24">' + IC[k] + '</svg>'; }
 
@@ -1543,6 +1702,39 @@
       var hv = $('home-view'), hb = $('home-blur');
       if (!hv || !hb) return;
       hb.style.opacity = Math.min(1, Math.max(0, hv.scrollTop / 18)).toFixed(3);
+    }
+
+    function isLocked(d) {
+      return !!(d && !d.isAdmin && !d.canView);
+    }
+
+    function lockedView() {
+      setBack(false);
+      app.onclick = null;
+      app.innerHTML =
+        '<div class="lock-wrap">' +
+          '<div class="lock-card">' +
+            '<div class="lock-ico">' + ico('shieldLock') + '</div>' +
+            (me && me.bot ? '<div class="lock-bot">' + esc(me.bot) + '</div>' : '') +
+            '<div class="lock-title">Только для действующих коллег</div>' +
+            '<div class="lock-desc">Эта страница доступна только для действующих коллег.</div>' +
+            '<div class="lock-chat-note">' +
+              '<div class="lock-chat-ic">' + ico('chat') + '</div>' +
+              '<div class="lock-chat-tx">' +
+                '<b>Общение по-прежнему доступно</b>' +
+                '<span>Вы можете свободно писать сообщения в чат с ботом — они доходят как обычно.</span>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn" id="lock-close">' + ico('chat') + '<span>Вернуться в чат</span></button>' +
+          '</div>' +
+        '</div>';
+      var closeBtn = $('lock-close');
+      if (closeBtn) {
+        closeBtn.onclick = function() {
+          try { tg.HapticFeedback.impactOccurred('light'); } catch(_) {}
+          if (tg && tg.close) tg.close();
+        };
+      }
     }
 
     function shell() {
@@ -1685,15 +1877,25 @@
       function draw(items) {
         if (!items.length) { list.innerHTML = '<div class="empty">Список пуст.</div>'; return; }
         list.innerHTML = items.map(function(u) {
-          var adm = me.isAdmin, st = u.blocked ? 'заблокировал бота' : (u.hidden ? 'скрыт' : '');
+          var adm = me.isAdmin, badges = '';
+          if (adm) {
+            badges = '<div class="st-row">' +
+              (u.canView ? '<span class="stt on">Доступ открыт</span>' : '<span class="stt lock">Заглушка</span>') +
+              (u.blocked ? '<span class="stt off">заблокировал бота</span>' : '') +
+              (u.hidden ? '<span class="stt off">скрыт</span>' : '') +
+            '</div>';
+          }
           return '<div class="row' + (u.hidden || u.blocked ? ' off' : '') + '" data-u="' + esc(u.username || '') + '" data-r="' + esc(u.ref) + '" data-n="' + esc(u.name) + '">' +
             av(u.ref, u.initial, 's') +
             '<div class="nm"><b>' + esc(u.name) + '</b>' +
               (u.username ? '<small>@' + esc(u.username) + '</small>' : '') +
-              (adm && st ? '<small class="st">' + st + '</small>' : '') +
+              badges +
             '</div>' +
-            (adm ? '<button class="rn" aria-label="Изменить">' + ico('edit') + '</button>' : '') +
-            (adm ? '<button class="hide" aria-label="Скрыть" data-h="' + (u.hidden ? 1 : 0) + '">' + ico(u.hidden ? 'eyeoff' : 'eye') + '</button>' : '') +
+            (adm ? '<div class="row-acts">' +
+              '<button class="acc' + (u.canView ? ' on' : '') + '" aria-label="' + (u.canView ? 'Закрыть доступ к странице' : 'Разрешить просмотр страницы') + '" data-a="' + (u.canView ? 1 : 0) + '">' + ico(u.canView ? 'unlock' : 'lock') + '</button>' +
+              '<button class="rn" aria-label="Изменить">' + ico('edit') + '</button>' +
+              '<button class="hide" aria-label="Скрыть" data-h="' + (u.hidden ? 1 : 0) + '">' + ico(u.hidden ? 'eyeoff' : 'eye') + '</button>' +
+            '</div>' : '') +
           '</div>';
         }).join('');
         photosLoad();
@@ -1702,6 +1904,22 @@
         var row = e.target.closest('.row');
         if (!row) return;
         var ref = row.getAttribute('data-r');
+        var ab = e.target.closest('.acc');
+        if (ab) {
+          if (ab.disabled) return;
+          var curA = ab.getAttribute('data-a') === '1';
+          ab.disabled = true;
+          api('/api/access', {method: 'POST', body: JSON.stringify({ref: ref, allowed: !curA})}).then(function() {
+            cache.colleagues.forEach(function(u) { if (u.ref === ref) u.canView = !curA; });
+            draw(cache.colleagues);
+            try { tg.HapticFeedback.notificationOccurred('success'); } catch(_) {}
+            toast(!curA ? 'Доступ к странице открыт' : 'Включена заглушка');
+          }).catch(function() {
+            ab.disabled = false;
+            msg('Не удалось сохранить');
+          });
+          return;
+        }
         if (e.target.closest('.rn')) { renameView(ref, row.getAttribute('data-n'), row.getAttribute('data-u')); return; }
         var hb = e.target.closest('.hide');
         if (hb) {
@@ -2234,11 +2452,16 @@
       function start(d) {
         var changed = !me || JSON.stringify(me) !== JSON.stringify(d);
         me = d;
+        if (d && d.bot) document.title = d.bot;
         try { localStorage.setItem('me:' + API_BASE, JSON.stringify(d)); } catch(e) {}
-        if (changed) shell();
+        if (changed) {
+          if (isLocked(d)) lockedView();
+          else shell();
+        }
       }
 
       function warm() {
+        if (isLocked(me)) return;
         (cache.colleagues || []).forEach(function(u) { photoLoad(u.ref); });
         avatarJob();
       }
@@ -2246,6 +2469,7 @@
       function legacy() {
         return j('/api/me').then(function(d) {
           start(d);
+          if (isLocked(d)) return;
           quiet('colleagues').then(function(items) { (items || []).forEach(function(u) { photoLoad(u.ref); }); });
           quiet('notifications');
           quiet('schedule');
@@ -2264,7 +2488,8 @@
       }, function(e) { boot = null; throw e; });
       boot = go;
 
-      if (saved && saved.header) start(saved);
+      if (saved && saved.isAdmin && saved.header) start(saved);
+      else if (saved && saved.canView === false) start(saved);
       else app.innerHTML = '<div style="padding:18px"><div class="empty">Загрузка…</div></div>';
 
       go.then(function(d) { start(d.me); warm(); })
