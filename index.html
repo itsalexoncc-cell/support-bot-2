@@ -678,12 +678,145 @@
       margin-bottom: 11px;
       transition: transform .18s var(--spring);
     }
-    .row:active { transform: scale(.985); }
+    .row:not(.swipe-card):active { transform: scale(.985); }
     .row.off { opacity: .52; }
-    .nm { flex: 1; min-width: 0; }
+    .row.is-hidden .nm { opacity: .66; }
+    .row.is-blocked .nm { opacity: .56; }
+    .nm {
+      flex: 1;
+      min-width: 0;
+      padding: 2px 0;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .nm:active { opacity: .70; }
     .nm b, .nm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nm b { font-size: 15.5px; font-weight: 600; }
     .nm small { color: var(--hint); font-size: 13px; margin-top: 1px; }
+
+    /* Аватарка-переключатель скрытия коллеги (для админа) */
+    .av-btn {
+      position: relative;
+      border: 0;
+      background: none;
+      padding: 0;
+      margin: 0;
+      border-radius: 50%;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform .18s var(--spring);
+    }
+    .av-btn:active { transform: scale(.90); }
+    .av-btn:disabled { opacity: .7; }
+    .av-btn.is-hidden .av {
+      filter: grayscale(1) contrast(.92);
+      opacity: .62;
+      background: linear-gradient(145deg, #9aa0a6, #7a8088);
+    }
+    .av-btn.is-hidden::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: var(--page);
+      opacity: .90;
+      transform: translate(-50%, -50%) rotate(-45deg);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .av-btn.is-hidden::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 2.2px;
+      border-radius: 999px;
+      background: var(--tx);
+      opacity: .78;
+      transform: translate(-50%, -50%) rotate(-45deg);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Свайп-блок с кнопкой удаления под карточкой коллеги */
+    .swipe-wrap {
+      position: relative;
+      margin-bottom: 11px;
+      border-radius: var(--r-lg);
+      touch-action: pan-y;
+    }
+    .swipe-wrap .row {
+      margin-bottom: 0;
+    }
+    .swipe-card {
+      position: relative;
+      z-index: 2;
+      will-change: transform;
+      transition: transform .28s var(--spring);
+    }
+    .swipe-wrap.dragging .swipe-card,
+    .swipe-wrap.dragging .swipe-act {
+      transition: none;
+    }
+    .swipe-act {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 84px;
+      z-index: 1;
+      display: flex;
+      align-items: stretch;
+      justify-content: flex-end;
+      opacity: 0;
+      transform: scale(.86);
+      transform-origin: right center;
+      pointer-events: none;
+      transition: opacity .22s ease, transform .28s var(--spring);
+    }
+    .swipe-wrap.open .swipe-act {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+    .swipe-del {
+      position: relative;
+      isolation: isolate;
+      width: 100%;
+      height: 100%;
+      border-radius: var(--r-lg);
+      border: 1px solid rgba(255, 118, 122, 0.48);
+      background: linear-gradient(160deg, rgba(255, 78, 84, 0.94), rgba(224, 49, 55, 0.86));
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow:
+        inset 0 2px 1.5px rgba(255, 255, 255, 0.45),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.22),
+        0 10px 20px -8px rgba(229, 72, 77, 0.46);
+      transition: transform .18s var(--spring), opacity .18s;
+    }
+    .swipe-del:active { transform: scale(.93); }
+    .swipe-del:disabled { opacity: .6; }
+    .swipe-del svg.i { width: 20px; height: 20px; stroke-width: 1.9; }
+    .swipe-wrap.removing {
+      transition: opacity .22s ease, transform .24s var(--spring), max-height .24s var(--spring), margin-bottom .24s var(--spring);
+      opacity: 0;
+      transform: translateX(-32px) scale(.96);
+      overflow: hidden;
+    }
 
     .row-acts {
       display: flex;
@@ -1587,7 +1720,8 @@
       lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
       unlock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 017.5-1.9"/>',
       shieldLock: '<path d="M12 2.8l7.2 3v5.4c0 4.8-3.1 8.5-7.2 10-4.1-1.5-7.2-5.2-7.2-10V5.8L12 2.8z"/><rect x="8.8" y="11.2" width="6.4" height="5" rx="1.3"/><path d="M10.2 11.2V9.8a1.8 1.8 0 013.6 0v1.4"/>',
-      chat: '<path d="M20 11.5a7.5 7.5 0 01-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1120 11.5z"/>'
+      chat: '<path d="M20 11.5a7.5 7.5 0 01-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1120 11.5z"/>',
+      trash: '<path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 011.5-1.5h2A1.5 1.5 0 0114.5 5v2M7 7l.8 11.6A2 2 0 009.8 20.5h4.4a2 2 0 002-1.9L17 7M10 11v5.5M14 11v5.5"/>'
     };
     function ico(k) { return '<svg class="i" viewBox="0 0 24 24">' + IC[k] + '</svg>'; }
 
@@ -1873,39 +2007,240 @@
     }
 
     function people(kind, my) {
-      var list = $('list');
+      var list = $('list'),
+          SWIPE_OPEN = 94,
+          openWrap = null,
+          suppressClickUntil = 0;
+
+      function setSwipePos(wrap, dx) {
+        var card = wrap.querySelector('.swipe-card'),
+            actEl = wrap.querySelector('.swipe-act');
+        if (card) card.style.transform = dx ? 'translate3d(' + dx.toFixed(1) + 'px,0,0)' : '';
+        if (actEl) {
+          var p = Math.min(1, Math.max(0, (-dx - 6) / (SWIPE_OPEN - 6)));
+          actEl.style.opacity = p.toFixed(3);
+          actEl.style.transform = 'scale(' + (0.86 + 0.14 * p).toFixed(3) + ')';
+        }
+      }
+
+      function closeSwipe(wrap) {
+        if (!wrap) return;
+        wrap.classList.remove('open', 'dragging');
+        var card = wrap.querySelector('.swipe-card'),
+            actEl = wrap.querySelector('.swipe-act');
+        if (card) card.style.transform = '';
+        if (actEl) { actEl.style.opacity = ''; actEl.style.transform = ''; }
+        if (openWrap === wrap) openWrap = null;
+      }
+
+      function openSwipe(wrap) {
+        if (openWrap && openWrap !== wrap) closeSwipe(openWrap);
+        wrap.classList.remove('dragging');
+        wrap.classList.add('open');
+        var card = wrap.querySelector('.swipe-card'),
+            actEl = wrap.querySelector('.swipe-act');
+        if (card) card.style.transform = 'translate3d(-' + SWIPE_OPEN + 'px,0,0)';
+        if (actEl) { actEl.style.opacity = ''; actEl.style.transform = ''; }
+        openWrap = wrap;
+      }
+
+      function confirmAction(text, cb) {
+        if (tg && tg.showConfirm) tg.showConfirm(text, cb);
+        else cb(confirm(text));
+      }
+
       function draw(items) {
+        openWrap = null;
         if (!items.length) { list.innerHTML = '<div class="empty">Список пуст.</div>'; return; }
         list.innerHTML = items.map(function(u) {
-          var adm = me.isAdmin, badges = '';
+          var adm = me.isAdmin, badges = '', attrs = ' data-u="' + esc(u.username || '') + '" data-r="' + esc(u.ref) + '" data-n="' + esc(u.name) + '"';
           if (adm) {
             badges = '<div class="st-row">' +
               (u.canView ? '<span class="stt on">Доступ открыт</span>' : '<span class="stt lock">Заглушка</span>') +
               (u.blocked ? '<span class="stt off">заблокировал бота</span>' : '') +
               (u.hidden ? '<span class="stt off">скрыт</span>' : '') +
             '</div>';
+            return '<div class="swipe-wrap"' + attrs + '>' +
+              '<div class="swipe-act">' +
+                '<button type="button" class="swipe-del" aria-label="Удалить коллегу">' + ico('trash') + '<span>Удалить</span></button>' +
+              '</div>' +
+              '<div class="row swipe-card' + (u.hidden ? ' is-hidden' : '') + (u.blocked ? ' is-blocked' : '') + '">' +
+                '<button type="button" class="av-btn' + (u.hidden ? ' is-hidden' : '') + '" data-h="' + (u.hidden ? 1 : 0) + '" aria-label="' + (u.hidden ? 'Показать в списке' : 'Скрыть из списка') + '">' +
+                  av(u.ref, u.initial, 's') +
+                '</button>' +
+                '<div class="nm"><b>' + esc(u.name) + '</b>' +
+                  (u.username ? '<small>@' + esc(u.username) + '</small>' : '') +
+                  badges +
+                '</div>' +
+                '<div class="row-acts">' +
+                  '<button type="button" class="rn" aria-label="Изменить">' + ico('edit') + '</button>' +
+                  '<button type="button" class="acc' + (u.canView ? ' on' : '') + '" aria-label="' + (u.canView ? 'Закрыть доступ к странице' : 'Разрешить просмотр страницы') + '" data-a="' + (u.canView ? 1 : 0) + '">' + ico(u.canView ? 'unlock' : 'lock') + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
           }
-          return '<div class="row' + (u.hidden || u.blocked ? ' off' : '') + '" data-u="' + esc(u.username || '') + '" data-r="' + esc(u.ref) + '" data-n="' + esc(u.name) + '">' +
+          return '<div class="row"' + attrs + '>' +
             av(u.ref, u.initial, 's') +
             '<div class="nm"><b>' + esc(u.name) + '</b>' +
               (u.username ? '<small>@' + esc(u.username) + '</small>' : '') +
-              badges +
             '</div>' +
-            (adm ? '<div class="row-acts">' +
-              '<button class="acc' + (u.canView ? ' on' : '') + '" aria-label="' + (u.canView ? 'Закрыть доступ к странице' : 'Разрешить просмотр страницы') + '" data-a="' + (u.canView ? 1 : 0) + '">' + ico(u.canView ? 'unlock' : 'lock') + '</button>' +
-              '<button class="rn" aria-label="Изменить">' + ico('edit') + '</button>' +
-              '<button class="hide" aria-label="Скрыть" data-h="' + (u.hidden ? 1 : 0) + '">' + ico(u.hidden ? 'eyeoff' : 'eye') + '</button>' +
-            '</div>' : '') +
           '</div>';
         }).join('');
         photosLoad();
       }
+
+      if (me.isAdmin) {
+        var drag = null;
+
+        function startDrag(wrap, x, y) {
+          var baseX = wrap.classList.contains('open') ? -SWIPE_OPEN : 0;
+          drag = {wrap: wrap, startX: x, startY: y, baseX: baseX, curDx: baseX, mode: null};
+        }
+
+        function moveDrag(x, y, e) {
+          if (!drag) return;
+          var mx = x - drag.startX, my = y - drag.startY;
+          if (!drag.mode) {
+            if (Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my) * 1.15) {
+              if (drag.baseX === 0 && mx > 0) { drag.mode = 'v'; return; }
+              drag.mode = 'h';
+              if (openWrap && openWrap !== drag.wrap) closeSwipe(openWrap);
+              drag.wrap.classList.add('dragging');
+            } else if (Math.abs(my) > 8) {
+              drag.mode = 'v';
+              return;
+            } else {
+              return;
+            }
+          }
+          if (drag.mode !== 'h') return;
+          if (e && e.cancelable) e.preventDefault();
+          var raw = drag.baseX + mx;
+          if (raw > 0) drag.curDx = 0;
+          else if (raw < -SWIPE_OPEN) drag.curDx = -SWIPE_OPEN - Math.min(26, (-SWIPE_OPEN - raw) * 0.25);
+          else drag.curDx = raw;
+          setSwipePos(drag.wrap, drag.curDx);
+        }
+
+        function endDrag() {
+          if (!drag) return;
+          var d = drag;
+          drag = null;
+          if (d.mode !== 'h') return;
+          suppressClickUntil = Date.now() + 320;
+          var shouldOpen = d.baseX === 0 ? d.curDx <= -36 : d.curDx <= -(SWIPE_OPEN - 28);
+          if (shouldOpen) {
+            openSwipe(d.wrap);
+            if (d.baseX === 0) { try { tg.HapticFeedback.impactOccurred('light'); } catch(_) {} }
+          } else {
+            closeSwipe(d.wrap);
+          }
+        }
+
+        list.addEventListener('touchstart', function(e) {
+          if (e.touches.length !== 1) return;
+          if (e.target.closest('.swipe-del')) return;
+          var wrap = e.target.closest('.swipe-wrap');
+          if (!wrap) { if (openWrap) closeSwipe(openWrap); return; }
+          startDrag(wrap, e.touches[0].clientX, e.touches[0].clientY);
+        }, {passive: true});
+
+        list.addEventListener('touchmove', function(e) {
+          if (!drag || e.touches.length !== 1) return;
+          moveDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+        }, {passive: false});
+
+        list.addEventListener('touchend', endDrag, {passive: true});
+        list.addEventListener('touchcancel', endDrag, {passive: true});
+
+        list.addEventListener('mousedown', function(e) {
+          if (e.button !== 0 || e.target.closest('.swipe-del')) return;
+          var wrap = e.target.closest('.swipe-wrap');
+          if (!wrap) { if (openWrap) closeSwipe(openWrap); return; }
+          startDrag(wrap, e.clientX, e.clientY);
+          function onMM(ev) { moveDrag(ev.clientX, ev.clientY, ev); }
+          function onMU() {
+            window.removeEventListener('mousemove', onMM);
+            window.removeEventListener('mouseup', onMU);
+            endDrag();
+          }
+          window.addEventListener('mousemove', onMM);
+          window.addEventListener('mouseup', onMU);
+        });
+
+        list.addEventListener('scroll', function() {
+          if (openWrap) closeSwipe(openWrap);
+        }, {passive: true});
+      }
+
       list.onclick = function(e) {
-        var row = e.target.closest('.row');
-        if (!row) return;
-        var ref = row.getAttribute('data-r');
+        if (Date.now() < suppressClickUntil) return;
+
+        var delBtn = e.target.closest('.swipe-del');
+        if (delBtn && me.isAdmin) {
+          var sw = delBtn.closest('.swipe-wrap');
+          if (!sw || delBtn.disabled) return;
+          var dRef = sw.getAttribute('data-r'), dName = sw.getAttribute('data-n');
+          confirmAction('Удалить «' + dName + '» из списка коллег?', function(ok) {
+            if (!ok) return;
+            delBtn.disabled = true;
+            api('/api/colleagues?ref=' + encodeURIComponent(dRef), {method: 'DELETE'}).then(function() {
+              cache.colleagues = (cache.colleagues || []).filter(function(u) { return u.ref !== dRef; });
+              if (cache.avlog) cache.avlog = cache.avlog.filter(function(a) { return a.ref !== dRef; });
+              try { tg.HapticFeedback.notificationOccurred('success'); } catch(_) {}
+              toast('Коллега удалён');
+              if (sw.isConnected) {
+                sw.style.maxHeight = sw.offsetHeight + 'px';
+                void sw.offsetHeight;
+                sw.classList.add('removing');
+                sw.style.maxHeight = '0px';
+                sw.style.marginBottom = '0px';
+                setTimeout(function() {
+                  if (openWrap === sw) openWrap = null;
+                  if (sw.parentNode) sw.parentNode.removeChild(sw);
+                  if (!cache.colleagues.length && list.isConnected) {
+                    list.innerHTML = '<div class="empty">Список пуст.</div>';
+                  }
+                }, 240);
+              } else {
+                draw(cache.colleagues);
+              }
+            }).catch(function() {
+              delBtn.disabled = false;
+              msg('Не удалось удалить');
+            });
+          });
+          return;
+        }
+
+        if (openWrap) {
+          closeSwipe(openWrap);
+          return;
+        }
+
+        var item = e.target.closest('.swipe-wrap, .row');
+        if (!item) return;
+        var ref = item.getAttribute('data-r');
+
+        var avb = e.target.closest('.av-btn');
+        if (avb && me.isAdmin) {
+          if (avb.disabled) return;
+          var curH = avb.getAttribute('data-h') === '1';
+          avb.disabled = true;
+          api('/api/hide', {method: 'POST', body: JSON.stringify({ref: ref, hidden: !curH})}).then(function() {
+            cache.colleagues.forEach(function(u) { if (u.ref === ref) u.hidden = !curH; });
+            draw(cache.colleagues);
+            try { tg.HapticFeedback.selectionChanged(); } catch(_) {}
+            toast(!curH ? 'Скрыт из списка' : 'Показан в списке');
+          }).catch(function() {
+            avb.disabled = false;
+            msg('Не удалось сохранить');
+          });
+          return;
+        }
+
         var ab = e.target.closest('.acc');
-        if (ab) {
+        if (ab && me.isAdmin) {
           if (ab.disabled) return;
           var curA = ab.getAttribute('data-a') === '1';
           ab.disabled = true;
@@ -1920,19 +2255,17 @@
           });
           return;
         }
-        if (e.target.closest('.rn')) { renameView(ref, row.getAttribute('data-n'), row.getAttribute('data-u')); return; }
-        var hb = e.target.closest('.hide');
-        if (hb) {
-          var cur = hb.getAttribute('data-h') === '1';
-          api('/api/hide', {method: 'POST', body: JSON.stringify({ref: ref, hidden: !cur})}).then(function() {
-            cache.colleagues.forEach(function(u) { if (u.ref === ref) u.hidden = !cur; });
-            draw(cache.colleagues);
-          }).catch(function() { msg('Не удалось сохранить'); });
+
+        if (e.target.closest('.rn') && me.isAdmin) {
+          renameView(ref, item.getAttribute('data-n'), item.getAttribute('data-u'));
           return;
         }
-        var u = row.getAttribute('data-u');
-        if (u) tg.openTelegramLink('https://t.me/' + u);
-        else msg('У сотрудника не указан username');
+
+        if (!me.isAdmin || e.target.closest('.nm')) {
+          var u = item.getAttribute('data-u');
+          if (u) tg.openTelegramLink('https://t.me/' + u);
+          else msg('У сотрудника не указан username');
+        }
       };
       withData(kind, my, draw);
     }
