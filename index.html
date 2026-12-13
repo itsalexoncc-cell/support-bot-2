@@ -2218,7 +2218,7 @@
           return;
         }
 
-        var item = e.target.closest('.swipe-wrap, .row');
+        var item = e.target.closest('[data-r]');
         if (!item) return;
         var ref = item.getAttribute('data-r');
 
