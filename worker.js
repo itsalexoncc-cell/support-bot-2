@@ -1,5 +1,6 @@
-// Cloudflare Worker: бот обратной связи (замена Livegram)
+// Cloudflare Worker: бот обратной связи (замена Livegram) + интеграция ВКонтакте (Callback API)
 // D1-привязка: BD. Секреты: BOT_TOKEN, GROUP_ID, WEBHOOK_SECRET.
+// Для ВК: VK_TOKEN (ключ доступа сообщества: сообщения + фото + документы), VK_CONFIRM (строка подтверждения), VK_SECRET (опционально).
 // Необязательные переменные: WELCOME, AUTOREPLY, TZ_OFFSET (часы от UTC, по умолчанию 3 = Москва),
 //   NOTICE_TTL_SEC (секунды жизни уведомлений в General, по умолчанию 6),
 //   NOTICE_LONG_TTL_SEC (секунды жизни ответа на /app в General, по умолчанию 20).
@@ -12,11 +13,20 @@
 //   клиент -> группа: forwardMessage (в группе видна плашка «Переслано от <клиент>»);
 //                     если клиент отвечает на конкретное сообщение: copyMessage с цитатой (одно сообщение)
 //   группа -> клиент: ТОЛЬКО copyMessage (клиент видит бота, а не ваш аккаунт). Здесь forwardMessage использовать нельзя.
+//
+// ИНТЕГРАЦИЯ ВК:
+//   Endpoint для Callback API: https://<ваш-воркер>.workers.dev/vk
+//   Диагностика ВК: https://<ваш-воркер>.workers.dev/vk-debug
+//   Права ключа VK_TOKEN: сообщения + фотографии + документы (для пересылки медиа в обе стороны).
+//   Один топик на человека: привязка через команду /linkvk <vk_id> внутри топика клиента.
+//   Маршрутизация ответа из топика: автоматически в последний активный канал (ТГ или ВК),
+//   либо принудительно /vk или /tg (отдельно для переключения канала, или с текстом/подписью к медиа).
 
 const BATCH = 45; // сообщений рассылки за один запуск (лимит подзапросов на free-плане: 50)
 const AUTOREPLY_EVERY = 6 * 3600; // автоответ одному клиенту не чаще раза в 6 часов
 const DEFAULT_APP_URL = 'https://itsalexoncc-cell.github.io/support-bot-2/';
 const GENERAL_THREAD_ID = 1; // топик General в форуме
+const VK_API_VER = '5.199';
 
 const appUrl = (env) => env.APP_URL || DEFAULT_APP_URL;
 
@@ -36,6 +46,21 @@ const tg = (env, method, body) =>
     body: JSON.stringify(body),
   }).then((r) => r.json());
 
+const vkApi = async (env, method, params = {}) => {
+  const form = new URLSearchParams();
+  form.set('access_token', env.VK_TOKEN || '');
+  form.set('v', VK_API_VER);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) form.set(k, String(v));
+  }
+  const r = await fetch(`https://api.vk.com/method/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  return r.json();
+};
+
 const esc = (s = '') => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,6 +71,46 @@ const noticeSec = (env, long = false) =>
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+
+    // Диагностика ВК: открыть в браузере /vk-debug, чтобы увидеть, доходит ли запрос от ВК и какой код отдаётся
+    if (url.pathname === '/vk-debug' || url.pathname === '/vk-debug/') {
+      const confirmCode = getVkConfirmCode(env);
+      const [lastHitRaw, lastAttRaw] = await Promise.all([
+        getSetting(env, 'vk_last_hit').catch(() => null),
+        getSetting(env, 'vk_last_attachments').catch(() => null),
+      ]);
+      let lastHit = null;
+      let lastAtt = null;
+      try { lastHit = lastHitRaw ? JSON.parse(lastHitRaw) : null; } catch { lastHit = lastHitRaw; }
+      try { lastAtt = lastAttRaw ? JSON.parse(lastAttRaw) : null; } catch { lastAtt = lastAttRaw; }
+      return new Response(JSON.stringify({
+        ok: true,
+        confirm_will_return: confirmCode || null,
+        vk_confirm_env_set: !!env.VK_CONFIRM,
+        vk_token_set: !!env.VK_TOKEN,
+        vk_secret_set: !!env.VK_SECRET,
+        last_vk_hit: lastHit,
+        last_vk_attachments: lastAtt,
+      }, null, 2), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+
+    // Callback API ВКонтакте: работает на /vk и /vk/ (а также автоматически на /, если пришёл POST от ВК без Telegram-заголовка)
+    const isVkPath = url.pathname === '/vk' || url.pathname === '/vk/';
+    if (isVkPath) {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        return new Response(getVkConfirmCode(env) || 'ok', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+      if (req.method === 'POST') {
+        return handleVkPost(req, url.pathname, env, ctx);
+      }
+      return new Response('method not allowed', { status: 405 });
+    }
 
     // Установка webhook и меню команд: открыть /setup?key=WEBHOOK_SECRET
     if (url.pathname === '/setup' && url.searchParams.get('key') === env.WEBHOOK_SECRET) {
@@ -61,6 +126,9 @@ export default {
           { command: 'del', description: 'Удалить сообщение (ответом на него)' },
           { command: 'ban', description: 'Заблокировать клиента' },
           { command: 'unban', description: 'Разблокировать клиента' },
+          { command: 'linkvk', description: 'Привязать VK ID к этому топику' },
+          { command: 'vk', description: 'Отправить или переключить канал на ВК' },
+          { command: 'tg', description: 'Отправить или переключить канал на Telegram' },
           { command: 'app', description: 'Открыть мини-приложение' },
         ],
       });
@@ -92,7 +160,12 @@ export default {
     if (req.method === 'GET' && url.pathname === '/') return Response.redirect(appUrl(env), 302);
 
     if (req.method !== 'POST') return new Response('ok');
-    if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) {
+    const tgSecret = req.headers.get('X-Telegram-Bot-Api-Secret-Token');
+    if (!tgSecret) {
+      // Если POST пришёл без заголовка Telegram (например, в ВК указали адрес воркера без /vk) — проверяем, не Callback API ли это
+      return handleVkPost(req, url.pathname, env, ctx, true);
+    }
+    if (tgSecret !== env.WEBHOOK_SECRET) {
       return new Response('forbidden', { status: 403 });
     }
     const update = await req.json();
@@ -115,6 +188,1040 @@ async function handle(update, env) {
   if (!m) return;
   if (m.chat.type === 'private') return fromUser(m, env);
   if (String(m.chat.id) === String(env.GROUP_ID)) return fromGroup(m, env);
+}
+
+// ---------- ВКонтакте: подтверждение, диагностика и входящие сообщения ----------
+function getVkConfirmCode(env) {
+  const raw = String(env.VK_CONFIRM || '').replace(/["'\s]+/g, '');
+  if (!raw || raw.length > 32 || /https?:|vk1\./i.test(raw)) return '';
+  return raw;
+}
+
+async function handleVkPost(req, path, env, ctx, fallbackMode = false) {
+  const rawText = await req.text();
+  let body;
+  try {
+    body = JSON.parse(rawText);
+  } catch {
+    if (fallbackMode) return new Response('forbidden', { status: 403 });
+    return new Response('bad json', { status: 400 });
+  }
+  if (!body || typeof body !== 'object' || typeof body.type !== 'string') {
+    if (fallbackMode) return new Response('forbidden', { status: 403 });
+    return new Response('bad payload', { status: 400 });
+  }
+
+  const logHit = (status, returned) =>
+    setSetting(env, 'vk_last_hit', JSON.stringify({
+      at: new Date().toISOString(),
+      path,
+      type: body.type,
+      group_id: body.group_id ?? null,
+      has_secret: !!body.secret,
+      status,
+      returned,
+    })).catch(() => {});
+
+  if (body.type === 'confirmation') {
+    const code = getVkConfirmCode(env);
+    ctx.waitUntil(logHit(code ? 200 : 500, code || 'VK_CONFIRM_NOT_SET'));
+    return new Response(code || 'VK_CONFIRM is not set in Worker variables', {
+      status: code ? 200 : 500,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+
+  if (env.VK_SECRET && body.secret !== env.VK_SECRET) {
+    ctx.waitUntil(logHit(403, 'forbidden (secret mismatch)'));
+    return new Response('forbidden', { status: 403 });
+  }
+
+  ctx.waitUntil(logHit(200, 'ok'));
+  ctx.waitUntil(handleVkEvent(body, env).catch((e) => console.error('vk handle error', e)));
+  return new Response('ok', {
+    status: 200,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
+let vkColsReady;
+function ensureVkCols(env) {
+  vkColsReady ||= Promise.all([
+    env.BD.prepare('ALTER TABLE users ADD COLUMN vk_user_id INTEGER').run().catch(() => {}),
+    env.BD.prepare("ALTER TABLE users ADD COLUMN last_channel TEXT DEFAULT 'tg'").run().catch(() => {}),
+    env.BD.prepare('CREATE INDEX IF NOT EXISTS idx_users_vk ON users(vk_user_id)').run().catch(() => {}),
+  ]);
+  return vkColsReady;
+}
+
+function getVkBlockedKind(attachments = []) {
+  if (!Array.isArray(attachments) || !attachments.length) return null;
+  const hasVideoMsg = attachments.some(isVkVideoMessage);
+  const hasVideo = attachments.some(isVkVideo);
+  if (hasVideoMsg && hasVideo) return 'both';
+  if (hasVideoMsg) return 'video_message';
+  if (hasVideo) return 'video';
+  return null;
+}
+
+function getVkWarningText(blockedKind) {
+  if (blockedKind === 'both') return VK_MEDIA_VIDEO_WARNING;
+  if (blockedKind === 'video') return VK_VIDEO_WARNING;
+  return VK_VIDEO_MSG_WARNING;
+}
+
+function isVkDefaultPhoto(url) {
+  if (!url || typeof url !== 'string') return true;
+  return /\/images\/(camera|deactivated)_/i.test(url);
+}
+
+async function getVkUserProfile(env, vkId) {
+  if (!env.VK_TOKEN) return { ok: false, first_name: 'VK', last_name: String(vkId), photo_url: null, photo_id: null };
+  try {
+    const r = await vkApi(env, 'users.get', { user_ids: vkId, fields: 'photo_200,photo_100,photo_id' });
+    const u = r?.response?.[0];
+    if (u) {
+      const rawUrl = u.photo_200 || u.photo_100 || null;
+      const photo_url = isVkDefaultPhoto(rawUrl) ? null : rawUrl;
+      return {
+        ok: true,
+        first_name: u.first_name || 'VK',
+        last_name: u.last_name || '',
+        photo_url,
+        photo_id: photo_url ? (u.photo_id || null) : null,
+      };
+    }
+  } catch (e) {
+    console.error('vk users.get error', e);
+  }
+  return { ok: false, first_name: 'VK', last_name: String(vkId), photo_url: null, photo_id: null };
+}
+
+const VK_VIDEO_MSG_WARNING = '⚠️ Видеокружки сюда не доходят — воспользуйтесь Телеграмм для полного функционала ⚠️';
+const VK_VIDEO_WARNING = '⚠️ Видео сюда не доходят — воспользуйтесь Телеграмм для полного функционала ⚠️';
+const VK_MEDIA_VIDEO_WARNING = '⚠️ Видео и видеокружки сюда не доходят — воспользуйтесь Телеграмм для полного функционала ⚠️';
+const isVkVideoMessage = (a) => a?.type === 'video_message' || (a?.type === 'video' && a?.video?.type === 'video_message');
+const isVkVideo = (a) => a?.type === 'video' && !isVkVideoMessage(a);
+const isVkBlockedVideo = (a) => isVkVideoMessage(a) || isVkVideo(a);
+
+const MAX_TG_FILE_BYTES = 20 * 1024 * 1024; // лимит getFile у Telegram Bot API: 20 МБ
+const MAX_VK_MEDIA_ITEMS = 10; // защита от лимита подзапросов Cloudflare Workers
+const VK_SIZE_ORDER = ['s', 'm', 'o', 'p', 'q', 'r', 'x', 'y', 'z', 'w'];
+
+async function tgUpload(env, method, fields, fileField, blob, filename) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) {
+    if (v !== undefined && v !== null) fd.append(k, String(v));
+  }
+  fd.append(fileField, blob, filename);
+  return fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: 'POST',
+    body: fd,
+  }).then((r) => r.json());
+}
+
+const VK_BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+  'Referer': 'https://vk.ru/',
+};
+
+async function fetchBinary(url, maxBytes = MAX_TG_FILE_BYTES, headers = null) {
+  if (!url) return { ok: false, error: 'нет ссылки на файл' };
+  try {
+    const r = await fetch(url, headers ? { headers } : undefined);
+    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
+    const cl = Number(r.headers.get('content-length') || 0);
+    if (cl && cl > maxBytes) return { ok: false, error: 'файл слишком большой' };
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > maxBytes) return { ok: false, error: 'файл слишком большой' };
+    return { ok: true, buf, type: r.headers.get('content-type') || 'application/octet-stream' };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
+function pickVkPhotoUrl(sizes = []) {
+  if (!Array.isArray(sizes) || !sizes.length) return null;
+  const sorted = [...sizes].sort((a, b) => {
+    const areaDiff = (Number(b.width || 0) * Number(b.height || 0)) - (Number(a.width || 0) * Number(a.height || 0));
+    if (areaDiff !== 0) return areaDiff;
+    return VK_SIZE_ORDER.indexOf(b.type || '') - VK_SIZE_ORDER.indexOf(a.type || '');
+  });
+  return sorted[0]?.url || sorted[0]?.src || null;
+}
+
+function pickVkMp4(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  for (const k of ['link_mp4', 'mp4_url', 'video_url', 'mp4']) {
+    if (typeof obj[k] === 'string' && /^https?:\/\//i.test(obj[k])) return obj[k];
+  }
+  const f = obj.files || obj;
+  for (const k of ['mp4_720', 'mp4_480', 'mp4_360', 'mp4_240', 'mp4_1080', 'mp4_144']) {
+    if (typeof f[k] === 'string' && /^https?:\/\//i.test(f[k])) return f[k];
+  }
+  if (obj.files && typeof obj.files === 'object') {
+    for (const [k, v] of Object.entries(obj.files)) {
+      if (/^mp4_/i.test(k) && typeof v === 'string' && /^https?:\/\//i.test(v)) return v;
+    }
+  }
+  // Запасной поиск прямой .mp4-ссылки в любых вложенных полях объекта (глубина до 3)
+  const scan = (node, depth) => {
+    if (!node || depth > 3) return null;
+    if (typeof node === 'string') {
+      if (/^https?:\/\//i.test(node) && /\.mp4(\?|$)/i.test(node) && !/\.(m3u8|mpd)(\?|$)/i.test(node)) return node;
+      return null;
+    }
+    if (Array.isArray(node)) {
+      for (const it of node) {
+        const found = scan(it, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (typeof node === 'object') {
+      for (const v of Object.values(node)) {
+        const found = scan(v, depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return scan(obj, 0);
+}
+
+function pickVkPreviewUrl(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const fromArr = pickVkPhotoUrl(obj.first_frame) || pickVkPhotoUrl(obj.image);
+  if (fromArr) return fromArr;
+  for (const k of ['first_frame_800', 'first_frame_320', 'first_frame_160', 'photo_800', 'photo_320', 'thumb', 'preview']) {
+    if (typeof obj[k] === 'string' && /^https?:\/\//i.test(obj[k])) return obj[k];
+  }
+  return null;
+}
+
+function decodeVkUrl(raw) {
+  return String(raw || '')
+    .replace(/\\\//g, '/')
+    .replace(/\\u0026/gi, '&')
+    .replace(/&amp;/gi, '&')
+    .trim();
+}
+
+function parseMp4FromPlayerHtml(html) {
+  if (!html || typeof html !== 'string') return { url: null, key: null, processing: false, hasHls: false };
+  const keys = ['url480', 'url360', 'url720', 'url240', 'url1080', 'url144', 'mp4_480', 'mp4_360', 'mp4_720', 'mp4_240', 'mp4_1080', 'mp4_144'];
+  for (const k of keys) {
+    const re = new RegExp(`["']${k}["']\\s*:\\s*["'](https?:[^"'\\s]+)["']`, 'i');
+    const m = re.exec(html);
+    if (m?.[1]) {
+      const u = decodeVkUrl(m[1]);
+      if (/^https?:\/\//i.test(u)) return { url: u, key: k, processing: false, hasHls: false };
+    }
+  }
+  const mp4Any = /["'](https?:(?:\\\/|\/)[^"'\s]+?\.mp4[^"'\s]*)["']/i.exec(html);
+  if (mp4Any?.[1]) {
+    const u = decodeVkUrl(mp4Any[1]);
+    if (/^https?:\/\//i.test(u) && !/\.(m3u8|mpd)(\?|$)/i.test(u)) {
+      return { url: u, key: 'regex_mp4', processing: false, hasHls: false };
+    }
+  }
+  const processing = /"processing"\s*:\s*1|видео\s+обрабатывается|video\s+is\s+being\s+processed/i.test(html);
+  const hasHls = /["']hls["']\s*:\s*["']https?:/i.test(html);
+  return { url: null, key: null, processing, hasHls };
+}
+
+async function extractMp4FromVkPlayer(playerUrl, isProcessing, step) {
+  if (!playerUrl || !/^https?:\/\//i.test(playerUrl)) return null;
+  const maxAttempts = isProcessing ? 4 : 2;
+  if (isProcessing) await sleep(2500);
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const r = await fetch(playerUrl, {
+        headers: {
+          ...VK_BROWSER_HEADERS,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        redirect: 'follow',
+      });
+      if (step) {
+        step.player_status = r.status;
+        step.player_attempts = attempt;
+      }
+      if (r.ok) {
+        const html = await r.text();
+        const parsed = parseMp4FromPlayerHtml(html);
+        if (parsed.url) {
+          if (step) step.mp4_key = parsed.key;
+          return parsed.url;
+        }
+        if (step) {
+          step.player_processing = parsed.processing;
+          step.player_has_hls = parsed.hasHls;
+          step.player_html_len = html.length;
+        }
+        if (!parsed.processing && !isProcessing) break;
+      }
+    } catch (e) {
+      if (step) step.player_err = String(e?.message || e).slice(0, 120);
+      break;
+    }
+    if (attempt < maxAttempts) await sleep(2500);
+  }
+  return null;
+}
+
+function pickVkStickerUrl(sticker) {
+  if (!sticker) return null;
+  const list = (Array.isArray(sticker.images_with_background) && sticker.images_with_background.length)
+    ? sticker.images_with_background
+    : (Array.isArray(sticker.images) ? sticker.images : []);
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => Number(a.width || 0) - Number(b.width || 0));
+  const best = sorted.filter((i) => Number(i.width || 0) <= 512).pop() || sorted[sorted.length - 1];
+  return best?.url || null;
+}
+
+function safeFilename(name, fallback = 'file') {
+  const clean = String(name || '').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim();
+  return clean || fallback;
+}
+
+// ---------- ВКонтакте -> Telegram (отправка реальных медиа в топик) ----------
+async function sendVkAttachmentToTg(env, topicId, a, captionHtml, trace = null) {
+  const base = { chat_id: env.GROUP_ID, message_thread_id: topicId };
+  const cap = captionHtml ? { caption: captionHtml, parse_mode: 'HTML' } : {};
+
+  // 1. Фото
+  if (a.type === 'photo' && a.photo) {
+    const url = pickVkPhotoUrl(a.photo.sizes);
+    if (url) {
+      const bin = await fetchBinary(url, 15 * 1024 * 1024);
+      if (bin.ok) {
+        const r = await tgUpload(env, 'sendPhoto', { ...base, ...cap }, 'photo', new Blob([bin.buf], { type: bin.type }), 'photo.jpg');
+        if (r.ok || /thread not found/i.test(r.description || '')) return { res: r, usedCaption: true };
+      }
+      const rUrl = await tg(env, 'sendPhoto', { ...base, ...cap, photo: url });
+      if (rUrl.ok || /thread not found/i.test(rUrl.description || '')) return { res: rUrl, usedCaption: true };
+    }
+    return { fallback: url ? `🖼 Фото: ${esc(url)}` : '🖼 [Фото ВК]' };
+  }
+
+  // 2. Голосовое сообщение (OGG/Opus -> sendVoice)
+  if (a.type === 'audio_message' && a.audio_message) {
+    const am = a.audio_message;
+    const oggUrl = am.link_ogg;
+    const mp3Url = am.link_mp3;
+    const dur = am.duration ? { duration: Math.round(am.duration) } : {};
+    if (oggUrl) {
+      const bin = await fetchBinary(oggUrl, MAX_TG_FILE_BYTES);
+      if (bin.ok) {
+        const r = await tgUpload(env, 'sendVoice', { ...base, ...cap, ...dur }, 'voice', new Blob([bin.buf], { type: 'audio/ogg' }), 'voice.ogg');
+        if (r.ok || /thread not found/i.test(r.description || '')) return { res: r, usedCaption: true };
+      }
+    }
+    if (mp3Url) {
+      const bin = await fetchBinary(mp3Url, MAX_TG_FILE_BYTES);
+      if (bin.ok) {
+        const r = await tgUpload(env, 'sendAudio', { ...base, ...cap, ...dur }, 'audio', new Blob([bin.buf], { type: 'audio/mpeg' }), 'voice.mp3');
+        if (r.ok || /thread not found/i.test(r.description || '')) return { res: r, usedCaption: true };
+      }
+    }
+    return { fallback: `🎤 Голосовое: ${esc(oggUrl || mp3Url || 'недоступно')}` };
+  }
+
+  // 3. Видеокружок ВК (video_message -> достаём mp4 напрямую или из player video_ext.php -> sendVideoNote / sendVideo; иначе превью + ссылка с access_key)
+  if (a.type === 'video_message' && a.video_message) {
+    const vm = a.video_message;
+    let mp4Url = pickVkMp4(vm);
+    const prevUrl = pickVkPreviewUrl(vm);
+    const transcript = typeof vm.transcript === 'string' ? vm.transcript.trim() : '';
+    const playerUrl = typeof vm.player === 'string' && /^https?:\/\//i.test(vm.player) ? vm.player : '';
+    const directUrl = (typeof vm.direct_url === 'string' && /^https?:\/\//i.test(vm.direct_url))
+      ? vm.direct_url
+      : ((typeof vm.share_url === 'string' && /^https?:\/\//i.test(vm.share_url)) ? vm.share_url : '');
+    const vkLink = directUrl || playerUrl || ((vm.owner_id && vm.id)
+      ? `https://vkvideo.ru/video${vm.owner_id}_${vm.id}${vm.access_key ? '?list=' + vm.access_key : ''}`
+      : '');
+    const durSec = vm.duration ? Math.round(vm.duration) : 0;
+    const dur = durSec ? { duration: durSec } : {};
+    const step = {
+      type: 'video_message',
+      processing: !!vm.processing,
+      has_direct_mp4: !!mp4Url,
+      has_player: !!playerUrl,
+      has_preview: !!prevUrl,
+      has_transcript: !!transcript,
+    };
+    if (trace) trace.push(step);
+
+    if (!mp4Url && playerUrl) {
+      mp4Url = await extractMp4FromVkPlayer(playerUrl, !!vm.processing, step);
+    }
+
+    if (mp4Url) {
+      const bin = await fetchBinary(mp4Url, MAX_TG_FILE_BYTES, VK_BROWSER_HEADERS);
+      step.mp4_fetch = bin.ok ? `ok (${bin.buf.byteLength}b)` : bin.error;
+      if (bin.ok) {
+        let capSentBeforeNote = false;
+        if (captionHtml) {
+          const rHdr = await tg(env, 'sendMessage', {
+            ...base,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+            disable_notification: true,
+            text: captionHtml,
+          });
+          if (!rHdr.ok && /thread not found/i.test(rHdr.description || '')) {
+            return { res: rHdr, usedCaption: true };
+          }
+          capSentBeforeNote = !!rHdr.ok;
+        }
+        const len = Math.min(Math.max(Number(vm.width || 0), 240), 640);
+        const rNote = await tgUpload(
+          env,
+          'sendVideoNote',
+          { ...base, ...dur, length: len },
+          'video_note',
+          new Blob([bin.buf], { type: 'video/mp4' }),
+          'video_note.mp4'
+        );
+        step.sendVideoNote = rNote.ok ? 'ok' : (rNote.description || 'fail');
+        if (rNote.ok || /thread not found/i.test(rNote.description || '')) {
+          if (rNote.ok && transcript) {
+            await tg(env, 'sendMessage', {
+              ...base,
+              parse_mode: 'HTML',
+              disable_notification: true,
+              text: `💬 <i>${esc(transcript)}</i>`,
+            }).catch(() => {});
+          }
+          return { res: rNote, usedCaption: capSentBeforeNote };
+        }
+        const vidCapParts = [];
+        if (captionHtml && !capSentBeforeNote) vidCapParts.push(captionHtml);
+        if (transcript) vidCapParts.push(`💬 <i>${esc(transcript)}</i>`);
+        const vidCap = vidCapParts.length ? { caption: vidCapParts.join('\n').slice(0, 1024), parse_mode: 'HTML' } : {};
+        const rVid = await tgUpload(
+          env,
+          'sendVideo',
+          { ...base, ...vidCap, ...dur, supports_streaming: true },
+          'video',
+          new Blob([bin.buf], { type: 'video/mp4' }),
+          'video_message.mp4'
+        );
+        step.sendVideo = rVid.ok ? 'ok' : (rVid.description || 'fail');
+        if (rVid.ok || /thread not found/i.test(rVid.description || '')) {
+          return { res: rVid, usedCaption: true };
+        }
+      }
+    }
+
+    const metaParts = [`🎥 <b>Видеокружок ВК</b>${durSec ? ` (${durSec} сек)` : ''}`];
+    if (transcript) metaParts.push(`💬 <i>${esc(transcript)}</i>`);
+    if (mp4Url) metaParts.push(`🔗 <a href="${esc(mp4Url)}">Открыть видео</a>`);
+    else if (vkLink) metaParts.push(`🔗 <a href="${esc(vkLink)}">Открыть в ВК</a>`);
+    const metaHtml = metaParts.join('\n');
+
+    if (prevUrl) {
+      const prevBin = await fetchBinary(prevUrl, 10 * 1024 * 1024, VK_BROWSER_HEADERS);
+      step.preview_fetch = prevBin.ok ? `ok (${prevBin.buf.byteLength}b)` : prevBin.error;
+      if (prevBin.ok) {
+        const noteCap = ((captionHtml ? captionHtml + '\n' : '') + metaHtml).slice(0, 1024);
+        const rPrev = await tgUpload(
+          env,
+          'sendPhoto',
+          { ...base, caption: noteCap, parse_mode: 'HTML' },
+          'photo',
+          new Blob([prevBin.buf], { type: prevBin.type }),
+          'preview.jpg'
+        );
+        step.sendPreview = rPrev.ok ? 'ok' : (rPrev.description || 'fail');
+        if (rPrev.ok || /thread not found/i.test(rPrev.description || '')) return { res: rPrev, usedCaption: true };
+      }
+    }
+    return { fallback: metaHtml };
+  }
+
+  // 4. Документ / GIF
+  if (a.type === 'doc' && a.doc) {
+    const d = a.doc;
+    const ext = String(d.ext || '').toLowerCase();
+    const fname = safeFilename(d.title || ('file' + (ext ? '.' + ext : '')));
+    if (d.url && (!d.size || d.size <= MAX_TG_FILE_BYTES)) {
+      const bin = await fetchBinary(d.url, MAX_TG_FILE_BYTES);
+      if (bin.ok) {
+        if (ext === 'gif') {
+          const rAnim = await tgUpload(env, 'sendAnimation', { ...base, ...cap }, 'animation', new Blob([bin.buf], { type: 'image/gif' }), fname);
+          if (rAnim.ok || /thread not found/i.test(rAnim.description || '')) return { res: rAnim, usedCaption: true };
+        }
+        const rDoc = await tgUpload(env, 'sendDocument', { ...base, ...cap }, 'document', new Blob([bin.buf], { type: bin.type }), fname);
+        if (rDoc.ok || /thread not found/i.test(rDoc.description || '')) return { res: rDoc, usedCaption: true };
+      }
+    }
+    return { fallback: `📎 Файл (${esc(d.title || 'документ')}): ${esc(d.url || '')}` };
+  }
+
+  // 5. Стикер ВК -> картинка PNG
+  if (a.type === 'sticker' && a.sticker) {
+    const url = pickVkStickerUrl(a.sticker);
+    if (url) {
+      const bin = await fetchBinary(url, 5 * 1024 * 1024);
+      if (bin.ok) {
+        const r = await tgUpload(env, 'sendPhoto', { ...base, ...cap }, 'photo', new Blob([bin.buf], { type: 'image/png' }), 'sticker.png');
+        if (r.ok || /thread not found/i.test(r.description || '')) return { res: r, usedCaption: true };
+      }
+    }
+    return { fallback: '🙂 [Стикер ВК]' };
+  }
+
+  // 6. Граффити
+  if (a.type === 'graffiti' && a.graffiti?.url) {
+    const bin = await fetchBinary(a.graffiti.url, 10 * 1024 * 1024);
+    if (bin.ok) {
+      const r = await tgUpload(env, 'sendPhoto', { ...base, ...cap }, 'photo', new Blob([bin.buf], { type: 'image/png' }), 'graffiti.png');
+      if (r.ok || /thread not found/i.test(r.description || '')) return { res: r, usedCaption: true };
+    }
+    return { fallback: `🎨 Граффити: ${esc(a.graffiti.url)}` };
+  }
+
+  // 7. Обычное видео ВК
+  if (a.type === 'video' && a.video) {
+    const v = a.video;
+    let mp4Url = pickVkMp4(v);
+    const playerUrl = typeof v.player === 'string' && /^https?:\/\//i.test(v.player) ? v.player : '';
+    const directUrl = (typeof v.direct_url === 'string' && /^https?:\/\//i.test(v.direct_url))
+      ? v.direct_url
+      : ((typeof v.share_url === 'string' && /^https?:\/\//i.test(v.share_url)) ? v.share_url : '');
+    const vkLink = directUrl || playerUrl || ((v.owner_id && v.id)
+      ? `https://vkvideo.ru/video${v.owner_id}_${v.id}${v.access_key ? '?list=' + v.access_key : ''}`
+      : '');
+    const vTitle = v.title ? esc(v.title) : 'Видеозапись ВК';
+    const step = { type: 'video', processing: !!v.processing, has_direct_mp4: !!mp4Url, has_player: !!playerUrl };
+    if (trace) trace.push(step);
+    if (!mp4Url && playerUrl) {
+      mp4Url = await extractMp4FromVkPlayer(playerUrl, !!v.processing, step);
+    }
+    if (mp4Url) {
+      const bin = await fetchBinary(mp4Url, MAX_TG_FILE_BYTES, VK_BROWSER_HEADERS);
+      step.mp4_fetch = bin.ok ? `ok (${bin.buf.byteLength}b)` : bin.error;
+      if (bin.ok) {
+        const dur = v.duration ? { duration: Math.round(v.duration) } : {};
+        const rVid = await tgUpload(env, 'sendVideo', { ...base, ...cap, ...dur, supports_streaming: true }, 'video', new Blob([bin.buf], { type: 'video/mp4' }), 'video.mp4');
+        step.sendVideo = rVid.ok ? 'ok' : (rVid.description || 'fail');
+        if (rVid.ok || /thread not found/i.test(rVid.description || '')) return { res: rVid, usedCaption: true };
+      }
+    }
+    const prevUrl = pickVkPreviewUrl(v);
+    const desc = (captionHtml ? captionHtml + '\n' : '') + `🎬 <b>${vTitle}</b>` + (vkLink ? `\n${vkLink}` : '');
+    if (prevUrl) {
+      const bin = await fetchBinary(prevUrl, 10 * 1024 * 1024, VK_BROWSER_HEADERS);
+      if (bin.ok) {
+        const rPrev = await tgUpload(env, 'sendPhoto', { ...base, caption: desc.slice(0, 1024), parse_mode: 'HTML' }, 'photo', new Blob([bin.buf], { type: bin.type }), 'video.jpg');
+        if (rPrev.ok || /thread not found/i.test(rPrev.description || '')) return { res: rPrev, usedCaption: true };
+      }
+    }
+    return { fallback: `🎬 Видео: ${vTitle}` + (vkLink ? ` — ${vkLink}` : '') };
+  }
+
+  // 8. Аудиозапись
+  if (a.type === 'audio' && a.audio) {
+    const au = a.audio;
+    const title = [au.artist, au.title].filter(Boolean).join(' — ') || 'Аудиозапись';
+    if (au.url && !/\.m3u8(\?|$)/i.test(au.url)) {
+      const bin = await fetchBinary(au.url, MAX_TG_FILE_BYTES);
+      if (bin.ok) {
+        const extra = {
+          ...(au.artist ? { performer: au.artist } : {}),
+          ...(au.title ? { title: au.title } : {}),
+          ...(au.duration ? { duration: Math.round(au.duration) } : {}),
+        };
+        const rAu = await tgUpload(env, 'sendAudio', { ...base, ...cap, ...extra }, 'audio', new Blob([bin.buf], { type: 'audio/mpeg' }), safeFilename(title, 'audio') + '.mp3');
+        if (rAu.ok || /thread not found/i.test(rAu.description || '')) return { res: rAu, usedCaption: true };
+      }
+    }
+    return { fallback: `🎵 ${esc(title)}` };
+  }
+
+  // 9. Прочие вложения (посты, ссылки, опросы и т.д.)
+  if (a.type === 'wall' && a.wall) {
+    const w = a.wall;
+    const link = (w.owner_id && w.id) ? `https://vk.com/wall${w.owner_id}_${w.id}` : '';
+    const snippet = (w.text || '').trim().slice(0, 300);
+    return { fallback: `📝 Запись со стены${link ? ': ' + link : ''}${snippet ? '\n' + esc(snippet) : ''}` };
+  }
+  if (a.type === 'link' && a.link) {
+    return { fallback: `🔗 ${esc(a.link.title || 'Ссылка')}: ${esc(a.link.url || '')}` };
+  }
+  if (a.type === 'poll' && a.poll) {
+    return { fallback: `📊 Опрос: ${esc(a.poll.question || '')}` };
+  }
+  return { fallback: `📦 Вложение ВК: ${esc(a.type || 'неизвестно')}` };
+}
+
+function buildVkContextHtml(msg) {
+  const parts = [];
+  if (msg.reply_message) {
+    const rt = (msg.reply_message.text || '').trim();
+    const rc = Array.isArray(msg.reply_message.attachments) && msg.reply_message.attachments.length
+      ? `[вложений: ${msg.reply_message.attachments.length}]`
+      : '';
+    const line = [rt, rc].filter(Boolean).join(' ').slice(0, 200);
+    if (line) parts.push(`<blockquote>↩️ ${esc(line)}</blockquote>`);
+  }
+  const rawText = (msg.text || '').trim();
+  if (rawText) parts.push(esc(rawText));
+  if (Array.isArray(msg.fwd_messages) && msg.fwd_messages.length) {
+    const lines = msg.fwd_messages.slice(0, 5).map((f) => {
+      const ft = (f.text || '').trim().slice(0, 200);
+      const fc = Array.isArray(f.attachments) && f.attachments.length ? `[вложений: ${f.attachments.length}]` : '';
+      return [ft, fc].filter(Boolean).join(' ');
+    }).filter(Boolean);
+    if (lines.length) parts.push(`<blockquote>↪️ Переслано:\n${esc(lines.join('\n'))}</blockquote>`);
+  }
+  return parts.join('\n');
+}
+
+async function enrichVkAttachments(env, msg) {
+  const raw = Array.isArray(msg.attachments) ? msg.attachments.slice(0, MAX_VK_MEDIA_ITEMS) : [];
+  // Callback API уже присылает response_type: "full" (с player и direct_url), а messages.getById часто отдаёт урезанный "min".
+  // Поэтому используем getById только если в raw нет ни mp4, ни player, и подменяем только если getById реально дал mp4.
+  if (!raw.length || !env.VK_TOKEN || !msg.id) return { attachments: raw, byIdAttachments: null };
+  const needsEnrich = raw.some((a) => a.type === 'video_message' && !pickVkMp4(a.video_message) && !a.video_message?.player);
+  if (!needsEnrich) return { attachments: raw, byIdAttachments: null };
+  try {
+    const r = await vkApi(env, 'messages.getById', { message_ids: msg.id });
+    const fullAtts = r?.response?.items?.[0]?.attachments;
+    if (Array.isArray(fullAtts) && fullAtts.length) {
+      const hasBetter = fullAtts.some((a) => pickVkMp4(a.video_message || a.video));
+      if (hasBetter) {
+        return { attachments: fullAtts.slice(0, MAX_VK_MEDIA_ITEMS), byIdAttachments: fullAtts.slice(0, MAX_VK_MEDIA_ITEMS) };
+      }
+      return { attachments: raw, byIdAttachments: fullAtts.slice(0, MAX_VK_MEDIA_ITEMS) };
+    }
+  } catch (e) {
+    console.error('vk getById error', e);
+  }
+  return { attachments: raw, byIdAttachments: null };
+}
+
+async function saveVkAttachDebug(env, msg, byIdAttachments, trace) {
+  try {
+    const payload = {
+      at: new Date().toISOString(),
+      msg_id: msg.id ?? null,
+      raw_attachments: Array.isArray(msg.attachments) ? msg.attachments.slice(0, 5) : [],
+      ...(byIdAttachments ? { by_id_attachments: byIdAttachments.slice(0, 5) } : {}),
+      delivery_trace: trace,
+    };
+    let str = JSON.stringify(payload);
+    if (str.length > 14000) str = str.slice(0, 14000) + '…(truncated)';
+    await setSetting(env, 'vk_last_attachments', str);
+  } catch {}
+}
+
+const vkNoticeKey = (topicId) => `vk_notices:${topicId}`;
+
+async function sendTopicNotice(env, topicId, text) {
+  const r = await tg(env, 'sendMessage', {
+    chat_id: env.GROUP_ID,
+    message_thread_id: topicId,
+    parse_mode: 'HTML',
+    disable_notification: true,
+    text,
+    reply_markup: { inline_keyboard: [[{ text: '✓ Скрыть', callback_data: 'vk_dismiss' }]] },
+  });
+  if (r.ok) {
+    try {
+      const key = vkNoticeKey(topicId);
+      const raw = await getSetting(env, key);
+      let ids = [];
+      try { const parsed = raw ? JSON.parse(raw) : []; if (Array.isArray(parsed)) ids = parsed; } catch {}
+      ids.push(r.result.message_id);
+      if (ids.length > 20) ids = ids.slice(-20);
+      await setSetting(env, key, JSON.stringify(ids));
+    } catch {}
+  }
+  return r;
+}
+
+async function removeTopicNoticeId(env, topicId, msgId) {
+  try {
+    const key = vkNoticeKey(topicId);
+    const raw = await getSetting(env, key);
+    if (!raw) return;
+    let ids = [];
+    try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) ids = parsed; } catch {}
+    const next = ids.filter((id) => Number(id) !== Number(msgId));
+    if (!next.length) await delSetting(env, key);
+    else await setSetting(env, key, JSON.stringify(next));
+  } catch {}
+}
+
+async function clearTopicNotices(env, topicId) {
+  try {
+    const key = vkNoticeKey(topicId);
+    const raw = await getSetting(env, key);
+    if (!raw) return;
+    let ids = [];
+    try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) ids = parsed; } catch {}
+    await delSetting(env, key).catch(() => {});
+    if (!ids.length) return;
+    await Promise.all(
+      ids.map((id) => tg(env, 'deleteMessage', { chat_id: env.GROUP_ID, message_id: id }).catch(() => {}))
+    );
+  } catch {}
+}
+
+function vkBlockedNoticeText(blockedKind, standalone) {
+  if (standalone) {
+    if (blockedKind === 'both') return '🚫 Собеседник отправил видео и видеокружок — отправлено предупреждение.';
+    if (blockedKind === 'video') return '🚫 Собеседник отправил видео — отправлено предупреждение.';
+    return '🚫 Собеседник отправил видеокружок — отправлено предупреждение.';
+  }
+  if (blockedKind === 'both') return '🚫 Видео и видеокружок из этого сообщения отклонены — собеседнику отправлено предупреждение.';
+  if (blockedKind === 'video') return '🚫 Видео из этого сообщения отклонено — собеседнику отправлено предупреждение.';
+  return '🚫 Видеокружок из этого сообщения отклонён — собеседнику отправлено предупреждение.';
+}
+
+async function deliverVkToTopic(env, topicId, msg) {
+  const header = '🔵 <b>[ВК]</b>';
+  const textHtml = buildVkContextHtml(msg);
+  const rawAttachments = Array.isArray(msg.attachments) ? msg.attachments.slice(0, MAX_VK_MEDIA_ITEMS) : [];
+
+  const blockedKind = getVkBlockedKind(rawAttachments);
+  const otherAttachments = rawAttachments.filter((a) => !isVkBlockedVideo(a));
+
+  // Если прислали только видео/видеокружок (без текста и других вложений) — тихое уведомление с кнопкой «Скрыть» (удаляется по кнопке или при вашем ответе)
+  if (blockedKind && !otherAttachments.length && !textHtml) {
+    const r = await sendTopicNotice(env, topicId, `${header}\n${vkBlockedNoticeText(blockedKind, true)}`);
+    if (!r.ok && /thread not found/i.test(r.description || '')) {
+      return { ok: false, threadNotFound: true, blockedKind, debugTrace: null };
+    }
+    return { ok: !!r.ok, threadNotFound: false, blockedKind, debugTrace: [{ type: blockedKind, action: 'blocked_and_warned' }] };
+  }
+
+  // Обычное текстовое сообщение без остальных вложений
+  if (!otherAttachments.length) {
+    const body = textHtml || '<i>[Пустое сообщение]</i>';
+    const r = await tg(env, 'sendMessage', {
+      chat_id: env.GROUP_ID,
+      message_thread_id: topicId,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      text: `${header}\n${body}`,
+    });
+    if (!r.ok && /thread not found/i.test(r.description || '')) {
+      return { ok: false, threadNotFound: true, blockedKind, debugTrace: null };
+    }
+    if (blockedKind) {
+      await sendTopicNotice(env, topicId, vkBlockedNoticeText(blockedKind, false)).catch(() => null);
+    }
+    return {
+      ok: !!r.ok,
+      threadNotFound: false,
+      blockedKind,
+      debugTrace: blockedKind ? [{ type: blockedKind, action: 'blocked_and_warned' }] : null,
+    };
+  }
+
+  const trace = blockedKind ? [{ type: blockedKind, action: 'blocked_and_warned' }] : [];
+  const captionCandidate = textHtml ? `${header}\n${textHtml}` : header;
+  let headerSent = false;
+
+  if (captionCandidate.length > 900) {
+    const rText = await tg(env, 'sendMessage', {
+      chat_id: env.GROUP_ID,
+      message_thread_id: topicId,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      disable_notification: !textHtml,
+      text: captionCandidate,
+    });
+    if (!rText.ok && /thread not found/i.test(rText.description || '')) {
+      return { ok: false, threadNotFound: true, blockedKind, debugTrace: null };
+    }
+    headerSent = true;
+  }
+
+  const fallbackLines = [];
+  for (let i = 0; i < otherAttachments.length; i++) {
+    const useCap = !headerSent ? captionCandidate : null;
+    const out = await sendVkAttachmentToTg(env, topicId, otherAttachments[i], useCap, trace);
+    if (out.res) {
+      if (!out.res.ok && /thread not found/i.test(out.res.description || '')) {
+        return { ok: false, threadNotFound: true, blockedKind, debugTrace: null };
+      }
+      if (out.res.ok && out.usedCaption) headerSent = true;
+    } else if (out.fallback) {
+      fallbackLines.push(out.fallback);
+    }
+  }
+
+  if (fallbackLines.length || !headerSent) {
+    const extraParts = [];
+    if (!headerSent) extraParts.push(captionCandidate);
+    if (fallbackLines.length) extraParts.push(fallbackLines.join('\n'));
+    const r = await tg(env, 'sendMessage', {
+      chat_id: env.GROUP_ID,
+      message_thread_id: topicId,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      text: extraParts.join('\n'),
+    });
+    if (!r.ok && /thread not found/i.test(r.description || '')) {
+      return { ok: false, threadNotFound: true, blockedKind, debugTrace: null };
+    }
+  }
+
+  if (blockedKind) {
+    await sendTopicNotice(env, topicId, vkBlockedNoticeText(blockedKind, false)).catch(() => null);
+  }
+
+  return { ok: true, threadNotFound: false, blockedKind, debugTrace: trace };
+}
+
+// ---------- Telegram -> ВКонтакте (скачивание из ТГ и загрузка в ВК) ----------
+async function downloadTgFile(env, fileId, fileSize) {
+  if (fileSize && Number(fileSize) > MAX_TG_FILE_BYTES) {
+    return { ok: false, error: 'файл больше 20 МБ (лимит Telegram Bot API)' };
+  }
+  const f = await tg(env, 'getFile', { file_id: fileId });
+  if (!f.ok || !f.result?.file_path) {
+    return { ok: false, error: f.description || 'не удалось получить файл из Telegram' };
+  }
+  const url = `https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`;
+  const bin = await fetchBinary(url, MAX_TG_FILE_BYTES);
+  if (!bin.ok) return bin;
+  return { ...bin, filePath: f.result.file_path };
+}
+
+function vkPermHint(err) {
+  if (!err) return 'ошибка API ВК';
+  if ([7, 15, 27].includes(Number(err.error_code))) {
+    return `нет прав у VK_TOKEN (код ${err.error_code}): перевыпустите ключ сообщества в ВК с правами на сообщения, фотографии и документы`;
+  }
+  return err.error_msg || ('ошибка API ВК #' + err.error_code);
+}
+
+async function uploadVkPhoto(env, peerId, buf, filename = 'photo.jpg', mime = 'image/jpeg') {
+  const srv = await vkApi(env, 'photos.getMessagesUploadServer', { peer_id: peerId });
+  if (!srv?.response?.upload_url) return { ok: false, error: vkPermHint(srv?.error) };
+
+  const fd = new FormData();
+  fd.append('photo', new Blob([buf], { type: mime }), safeFilename(filename, 'photo.jpg'));
+  const up = await fetch(srv.response.upload_url, { method: 'POST', body: fd }).then((r) => r.json()).catch(() => null);
+  if (!up || !up.photo || up.photo === '[]') {
+    return { ok: false, error: 'ВК не принял фото (неподдерживаемый формат или пустой ответ)' };
+  }
+
+  const saved = await vkApi(env, 'photos.saveMessagesPhoto', {
+    photo: up.photo,
+    server: up.server,
+    hash: up.hash,
+  });
+  const p = saved?.response?.[0];
+  if (!p) return { ok: false, error: vkPermHint(saved?.error) };
+  return { ok: true, attachment: `photo${p.owner_id}_${p.id}${p.access_key ? '_' + p.access_key : ''}` };
+}
+
+async function uploadVkDoc(env, peerId, docType, buf, filename, mime = 'application/octet-stream') {
+  const srv = await vkApi(env, 'docs.getMessagesUploadServer', { type: docType, peer_id: peerId });
+  if (!srv?.response?.upload_url) return { ok: false, error: vkPermHint(srv?.error) };
+
+  const cleanName = safeFilename(filename, docType === 'audio_message' ? 'voice.ogg' : 'file.bin');
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type: mime }), cleanName);
+  const up = await fetch(srv.response.upload_url, { method: 'POST', body: fd }).then((r) => r.json()).catch(() => null);
+  if (!up?.file) {
+    return { ok: false, error: up?.error || 'ВК не принял загрузку файла' };
+  }
+
+  const saved = await vkApi(env, 'docs.save', { file: up.file, title: cleanName });
+  const resp = saved?.response;
+  const item = resp?.[resp?.type] || resp?.audio_message || resp?.doc || (Array.isArray(resp) ? resp[0] : null);
+  if (!item?.owner_id || !item?.id) return { ok: false, error: vkPermHint(saved?.error) };
+  return { ok: true, attachment: `doc${item.owner_id}_${item.id}${item.access_key ? '_' + item.access_key : ''}` };
+}
+
+async function uploadTgMediaToVk(env, m, peerId) {
+  // 1. Фото
+  if (m.photo?.length) {
+    const ph = m.photo[m.photo.length - 1];
+    const dl = await downloadTgFile(env, ph.file_id, ph.file_size);
+    if (!dl.ok) return dl;
+    return uploadVkPhoto(env, peerId, dl.buf, 'photo.jpg', 'image/jpeg');
+  }
+
+  // 2. Голосовое -> настоящее голосовое сообщение ВК (audio_message)
+  if (m.voice) {
+    const dl = await downloadTgFile(env, m.voice.file_id, m.voice.file_size);
+    if (!dl.ok) return dl;
+    return uploadVkDoc(env, peerId, 'audio_message', dl.buf, 'voice.ogg', 'audio/ogg');
+  }
+
+  // 3. Видеокружок -> mp4-документ (в ВК у ботов нет отдельного upload-сервера для video_message)
+  if (m.video_note) {
+    const dl = await downloadTgFile(env, m.video_note.file_id, m.video_note.file_size);
+    if (!dl.ok) return dl;
+    return uploadVkDoc(env, peerId, 'doc', dl.buf, 'video_note.mp4', 'video/mp4');
+  }
+
+  // 4. Видео -> mp4-документ
+  if (m.video) {
+    const dl = await downloadTgFile(env, m.video.file_id, m.video.file_size);
+    if (!dl.ok) return dl;
+    const fname = m.video.file_name || 'video.mp4';
+    return uploadVkDoc(env, peerId, 'doc', dl.buf, fname, m.video.mime_type || 'video/mp4');
+  }
+
+  // 5. GIF / анимация
+  if (m.animation) {
+    const dl = await downloadTgFile(env, m.animation.file_id, m.animation.file_size);
+    if (!dl.ok) return dl;
+    const fname = m.animation.file_name || 'animation.mp4';
+    return uploadVkDoc(env, peerId, 'doc', dl.buf, fname, m.animation.mime_type || 'video/mp4');
+  }
+
+  // 6. Документ / файл
+  if (m.document) {
+    const dl = await downloadTgFile(env, m.document.file_id, m.document.file_size);
+    if (!dl.ok) return dl;
+    const fname = m.document.file_name || 'file';
+    const mime = m.document.mime_type || dl.type || 'application/octet-stream';
+    const res = await uploadVkDoc(env, peerId, 'doc', dl.buf, fname, mime);
+    if (!res.ok && /\.mp3$/i.test(fname)) {
+      return uploadVkDoc(env, peerId, 'audio_message', dl.buf, fname, 'audio/mpeg');
+    }
+    return res;
+  }
+
+  // 7. Аудиофайл
+  if (m.audio) {
+    const dl = await downloadTgFile(env, m.audio.file_id, m.audio.file_size);
+    if (!dl.ok) return dl;
+    const fname = m.audio.file_name || ((m.audio.title || 'audio') + '.mp3');
+    const res = await uploadVkDoc(env, peerId, 'audio_message', dl.buf, fname, m.audio.mime_type || 'audio/mpeg');
+    if (res.ok) return res;
+    return uploadVkDoc(env, peerId, 'doc', dl.buf, fname, m.audio.mime_type || 'audio/mpeg');
+  }
+
+  // 8. Стикер из Telegram
+  if (m.sticker) {
+    if (!m.sticker.is_animated && !m.sticker.is_video) {
+      const dl = await downloadTgFile(env, m.sticker.file_id, m.sticker.file_size);
+      if (dl.ok) {
+        const asDoc = await uploadVkDoc(env, peerId, 'doc', dl.buf, 'sticker.webp', 'image/webp');
+        if (asDoc.ok) return asDoc;
+      }
+    }
+    return { ok: true, attachment: null, fallbackText: m.sticker.emoji || '[Стикер]' };
+  }
+
+  return { ok: true, attachment: null };
+}
+
+async function createVkTopic(vkId, profile, env) {
+  const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(' ') || `VK ${vkId}`;
+  const title = `${fullName} [ВК]`.slice(0, 128);
+
+  const res = await tg(env, 'createForumTopic', { chat_id: env.GROUP_ID, name: title });
+  if (!res.ok) throw new Error('createForumTopic vk: ' + res.description);
+  const topicId = res.result.message_thread_id;
+  const syntheticUserId = -Math.abs(Number(vkId));
+
+  await env.BD.prepare(
+    `INSERT INTO users (user_id, topic_id, name, first_name, last_name, vk_user_id, last_channel)
+     VALUES (?, ?, ?, ?, ?, ?, 'vk')
+     ON CONFLICT(user_id) DO UPDATE SET
+       topic_id = excluded.topic_id,
+       name = excluded.name,
+       vk_user_id = excluded.vk_user_id,
+       last_channel = 'vk'`
+  ).bind(syntheticUserId, topicId, title, profile.first_name || null, profile.last_name || null, vkId).run();
+
+  await tg(env, 'sendMessage', {
+    chat_id: env.GROUP_ID,
+    message_thread_id: topicId,
+    parse_mode: 'HTML',
+    text:
+      `🔵 <b>ВКонтакте:</b> <a href="https://vk.com/id${vkId}">${esc(fullName)}</a>\n` +
+      `VK ID: <code>${vkId}</code>\n\n` +
+      `<i>Ответ из этого топика уйдёт в ВК (переключить канал: /vk или /tg).</i>\n` +
+      `<i>Чтобы объединить с топиком в Telegram, выполните там:</i> <code>/linkvk ${vkId}</code>`,
+  });
+
+  return { user_id: syntheticUserId, topic_id: topicId };
+}
+
+async function handleVkEvent(body, env) {
+  if (!body || body.type !== 'message_new') return;
+  const msg = body.object?.message || body.object;
+  if (!msg || msg.out === 1) return; // исходящие от самого сообщества пропускаем
+
+  const vkId = Number(msg.from_id);
+  if (!vkId || vkId < 0) return; // сообщения от других сообществ игнорируем
+
+  const syntheticId = -Math.abs(vkId);
+  const findUser = () =>
+    env.BD.prepare(
+      'SELECT user_id, topic_id, banned FROM users WHERE vk_user_id = ? OR user_id = ? ORDER BY user_id DESC LIMIT 1'
+    ).bind(vkId, syntheticId).first();
+
+  let u;
+  try {
+    u = await findUser();
+  } catch {
+    await ensureVkCols(env);
+    u = await findUser();
+  }
+
+  if (u?.banned) return;
+
+  // Запускаем предупреждение в ВК сразу после проверки бана — параллельно с Telegram и базой
+  const rawAttachments = Array.isArray(msg.attachments) ? msg.attachments.slice(0, MAX_VK_MEDIA_ITEMS) : [];
+  const blockedKind = getVkBlockedKind(rawAttachments);
+  const vkWarnPromise = (blockedKind && env.VK_TOKEN)
+    ? vkApi(env, 'messages.send', {
+        peer_id: Number(msg.peer_id || vkId),
+        random_id: Math.floor(Math.random() * 2000000000) + 1,
+        message: getVkWarningText(blockedKind),
+      }).catch((e) => console.error('vk video warn error', e))
+    : Promise.resolve();
+
+  let topicId = u?.topic_id;
+  let internalUserId = u?.user_id;
+  let fetchedProfile = null;
+  let dbUpdatePromise = Promise.resolve();
+
+  if (!topicId) {
+    fetchedProfile = await getVkUserProfile(env, vkId);
+    const created = await createVkTopic(vkId, fetchedProfile, env);
+    topicId = created.topic_id;
+    internalUserId = created.user_id;
+  } else {
+    dbUpdatePromise = env.BD.prepare(
+      "UPDATE users SET vk_user_id = ?, last_channel = 'vk', last_msg_at = ? WHERE user_id = ?"
+    ).bind(vkId, now(), internalUserId).run().catch(() => {});
+  }
+
+  let res = await deliverVkToTopic(env, topicId, msg);
+  if (res.threadNotFound) {
+    fetchedProfile = await getVkUserProfile(env, vkId);
+    const created = await createVkTopic(vkId, fetchedProfile, env);
+    topicId = created.topic_id;
+    internalUserId = created.user_id;
+    res = await deliverVkToTopic(env, topicId, msg);
+  }
+
+  const tailTasks = [vkWarnPromise, dbUpdatePromise];
+  if (res?.debugTrace) {
+    tailTasks.push(saveVkAttachDebug(env, msg, null, res.debugTrace));
+  }
+  if (internalUserId < 0) {
+    tailTasks.push(checkVkAvatar(env, internalUserId, vkId, fetchedProfile).catch((e) => console.error('vk avatar', e)));
+  }
+  await Promise.all(tailTasks);
 }
 
 // ---------- настройки ----------
@@ -206,6 +1313,7 @@ const deleteReason = (r) =>
 
 // ---------- клиент -> группа ----------
 async function fromUser(m, env) {
+  await ensureVkCols(env);
   const u = await env.BD.prepare(
     'SELECT topic_id, banned, last_auto_reply FROM users WHERE user_id = ?'
   ).bind(m.from.id).first();
@@ -249,7 +1357,7 @@ async function fromUser(m, env) {
   if (!topicId) topicId = await createTopic(m.from, env);
 
   // обновляем имя/username для Mini App (не критично для переписки)
-  await env.BD.prepare('UPDATE users SET first_name = ?, last_name = ?, username = ?, blocked_bot = 0 WHERE user_id = ?')
+  await env.BD.prepare("UPDATE users SET first_name = ?, last_name = ?, username = ?, blocked_bot = 0, last_channel = 'tg' WHERE user_id = ?")
     .bind(m.from.first_name || null, m.from.last_name || null, m.from.username || null, m.from.id).run().catch(() => {});
 
   // ответ клиента на конкретное сообщение
@@ -302,7 +1410,7 @@ async function createTopic(u, env) {
   const topicId = res.result.message_thread_id;
 
   await env.BD.prepare(
-    `INSERT INTO users (user_id, topic_id, name) VALUES (?, ?, ?)
+    `INSERT INTO users (user_id, topic_id, name, last_channel) VALUES (?, ?, ?, 'tg')
      ON CONFLICT(user_id) DO UPDATE SET topic_id = excluded.topic_id, name = excluded.name`
   ).bind(u.id, topicId, title).run();
 
@@ -328,10 +1436,23 @@ async function fromGroup(m, env) {
     m.forum_topic_reopened || m.general_forum_topic_hidden || m.general_forum_topic_unhidden
   ) return;
 
+  const noticeTid = m.message_thread_id && m.message_thread_id !== GENERAL_THREAD_ID ? m.message_thread_id : null;
+  const clearNoticesP = noticeTid ? clearTopicNotices(env, noticeTid) : Promise.resolve();
+  try {
+    return await fromGroupInner(m, env);
+  } finally {
+    await clearNoticesP;
+  }
+}
+
+async function fromGroupInner(m, env) {
+
+  await ensureVkCols(env);
+
   // Если в топике клиента закрепили сообщение — добавляем его в раздел «Закреп» для этого юзера
   if (m.pinned_message) {
     const tid = m.message_thread_id;
-    if (!tid) return;
+    if (!tid || tid === GENERAL_THREAD_ID) return;
     const row = await env.BD.prepare('SELECT user_id FROM users WHERE topic_id = ?').bind(tid).first();
     if (!row) return;
     await ensureCustomName(env);
@@ -344,7 +1465,7 @@ async function fromGroup(m, env) {
       const mp = await env.BD.prepare(
         'SELECT user_msg_id AS u FROM messages WHERE user_id = ? AND group_msg_id = ?'
       ).bind(row.user_id, pm.message_id).first();
-      if (mp?.u) {
+      if (mp?.u && row.user_id > 0) {
         await tg(env, 'pinChatMessage', { chat_id: row.user_id, message_id: mp.u }).catch(() => {});
       }
       await tg(env, 'sendMessage', {
@@ -362,11 +1483,155 @@ async function fromGroup(m, env) {
   if (cmd && (await onCommand(m, env, cmd[1].toLowerCase(), (cmd[2] || '').trim()))) return;
 
   const tid = m.message_thread_id;
-  if (!tid) return;
+  if (!tid || tid === GENERAL_THREAD_ID) return;
   if ((m.text || m.caption || '').startsWith('//')) return; // заметка для команды
 
-  const row = await env.BD.prepare('SELECT user_id FROM users WHERE topic_id = ?').bind(tid).first();
+  const row = await env.BD.prepare(
+    'SELECT user_id, vk_user_id, last_channel FROM users WHERE topic_id = ?'
+  ).bind(tid).first();
   if (!row) return;
+
+  // Принудительный выбор канала через /vk или /tg (в тексте или в подписи к медиа)
+  const rawTextOrCap = m.text || m.caption || '';
+  const hasMedia = !!(m.photo || m.voice || m.video_note || m.video || m.document || m.animation || m.audio || m.sticker);
+
+  let channel = row.last_channel || (row.user_id < 0 ? 'vk' : 'tg');
+  let customText = null;
+
+  const forceVk = /^\/vk(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(rawTextOrCap);
+  const forceTg = /^\/tg(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(rawTextOrCap);
+
+  if (forceVk) {
+    const vkTarget = Number(row.vk_user_id) || (row.user_id < 0 ? Math.abs(row.user_id) : null);
+    if (!vkTarget) {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ К этому топику не привязан VK ID. Используйте /linkvk <id>.',
+      });
+      return;
+    }
+    const rest = (forceVk[1] || '').trim();
+    if (!rest && !hasMedia) {
+      await env.BD.prepare("UPDATE users SET last_channel = 'vk' WHERE user_id = ?").bind(row.user_id).run().catch(() => {});
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '🔵 Канал переключён на <b>ВК</b>. Следующие сообщения (и медиа) уйдут в ВКонтакте.',
+        parse_mode: 'HTML',
+        disable_notification: true,
+      });
+      return;
+    }
+    channel = 'vk';
+    customText = rest;
+  } else if (forceTg) {
+    if (row.user_id < 0) {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ У этого контакта нет привязанного Telegram-аккаунта (только ВК).',
+      });
+      return;
+    }
+    const rest = (forceTg[1] || '').trim();
+    if (!rest && !hasMedia) {
+      await env.BD.prepare("UPDATE users SET last_channel = 'tg' WHERE user_id = ?").bind(row.user_id).run().catch(() => {});
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '✈️ Канал переключён на <b>Telegram</b>.',
+        parse_mode: 'HTML',
+        disable_notification: true,
+      });
+      return;
+    }
+    channel = 'tg';
+    customText = rest;
+  }
+
+  // Отправка в ВКонтакте (текст + фото, голосовые, кружки, видео, файлы, гифки, стикеры)
+  if (channel === 'vk') {
+    const vkTarget = Number(row.vk_user_id) || (row.user_id < 0 ? Math.abs(row.user_id) : null);
+    if (!vkTarget) {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ К этому топику не привязан VK ID. Используйте /linkvk <id> или переключитесь на /tg.',
+      });
+      return;
+    }
+
+    let outText = (customText !== null ? customText : rawTextOrCap).trim();
+    let attachment = null;
+
+    if (hasMedia) {
+      const up = await uploadTgMediaToVk(env, m, vkTarget);
+      if (!up.ok) {
+        await tg(env, 'sendMessage', {
+          chat_id: m.chat.id,
+          message_thread_id: tid,
+          text: '⚠️ Медиа в ВК не отправлено: ' + (up.error || 'ошибка загрузки'),
+        });
+        return;
+      }
+      attachment = up.attachment || null;
+      if (!outText && up.fallbackText) outText = up.fallbackText;
+    }
+
+    if (!outText && !attachment) {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ Этот тип сообщения пока не поддерживается для отправки в ВК.',
+      });
+      return;
+    }
+
+    const randomId = Math.floor(Math.random() * 2000000000) + 1;
+    const sendParams = {
+      peer_id: vkTarget,
+      random_id: randomId,
+      ...(outText ? { message: outText } : {}),
+      ...(attachment ? { attachment } : {}),
+    };
+    const vr = await vkApi(env, 'messages.send', sendParams);
+    if (vr?.response) {
+      await env.BD.prepare("UPDATE users SET last_channel = 'vk' WHERE user_id = ?").bind(row.user_id).run().catch(() => {});
+    } else {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ ВК не доставлено: ' + vkPermHint(vr?.error),
+      });
+    }
+    return;
+  }
+
+  // Отправка в Telegram
+  if (row.user_id < 0) {
+    await tg(env, 'sendMessage', {
+      chat_id: m.chat.id,
+      message_thread_id: tid,
+      text: '⚠️ У этого контакта пока нет привязанного Telegram-аккаунта (только ВК).',
+    });
+    return;
+  }
+
+  if (customText !== null && !hasMedia) {
+    const r = await tg(env, 'sendMessage', { chat_id: row.user_id, text: customText });
+    if (r.ok) {
+      await saveMap(env, row.user_id, r.result.message_id, m.message_id);
+      await env.BD.prepare("UPDATE users SET last_channel = 'tg' WHERE user_id = ?").bind(row.user_id).run().catch(() => {});
+    } else {
+      await tg(env, 'sendMessage', {
+        chat_id: m.chat.id,
+        message_thread_id: tid,
+        text: '⚠️ Не доставлено: ' + (r.description || 'ошибка'),
+      });
+    }
+    return;
+  }
 
   let replyTo;
   if (m.reply_to_message) {
@@ -376,9 +1641,10 @@ async function fromGroup(m, env) {
     replyTo = mp?.u;
   }
 
-  const r = await copy(env, m.chat.id, m.message_id, row.user_id, undefined, replyTo);
+  const r = await copy(env, m.chat.id, m.message_id, row.user_id, undefined, replyTo, customText !== null ? customText : undefined);
   if (r.ok) {
     await saveMap(env, row.user_id, r.result.message_id, m.message_id);
+    await env.BD.prepare("UPDATE users SET last_channel = 'tg' WHERE user_id = ?").bind(row.user_id).run().catch(() => {});
   } else {
     if (/blocked by the user|user is deactivated/i.test(r.description || '')) {
       await env.BD.prepare('UPDATE users SET blocked_bot = 1 WHERE user_id = ?').bind(row.user_id).run().catch(() => {});
@@ -489,8 +1755,8 @@ async function isAdminId(env, userId) {
 }
 
 async function onCommand(m, env, cmd, arg) {
-  const known = ['ban', 'unban', 'app', 'del', 'delete'];
-  if (!known.includes(cmd)) return false; // неизвестная команда: пересылаем как обычное сообщение
+  const known = ['ban', 'unban', 'app', 'del', 'delete', 'linkvk'];
+  if (!known.includes(cmd)) return false; // неизвестная команда (/vk, /tg и др.) обрабатывается дальше
 
   const isGeneral = !m.message_thread_id || m.message_thread_id === GENERAL_THREAD_ID;
 
@@ -516,6 +1782,32 @@ async function onCommand(m, env, cmd, arg) {
     (await isAdminId(env, m.from.id));
   if (!admin) {
     await say('Команды доступны только администраторам группы.');
+    return true;
+  }
+
+  if (cmd === 'linkvk') {
+    if (isGeneral) {
+      await say('Выполните команду <code>/linkvk 123456789</code> внутри топика клиента.');
+      return true;
+    }
+    const vkId = Number(String(arg).replace(/\D+/g, ''));
+    if (!vkId) {
+      await say('Укажите числовой VK ID: <code>/linkvk 123456789</code>');
+      return true;
+    }
+    await ensureVkCols(env);
+    const current = await env.BD.prepare('SELECT user_id FROM users WHERE topic_id = ?').bind(m.message_thread_id).first();
+    if (!current) {
+      await say('Топик клиента не найден в базе.');
+      return true;
+    }
+    const syntheticId = -Math.abs(vkId);
+    if (current.user_id !== syntheticId) {
+      await env.BD.prepare('DELETE FROM users WHERE user_id = ?').bind(syntheticId).run().catch(() => {});
+      await env.BD.prepare('DELETE FROM avatars WHERE user_id = ?').bind(syntheticId).run().catch(() => {});
+    }
+    await env.BD.prepare('UPDATE users SET vk_user_id = ? WHERE user_id = ?').bind(vkId, current.user_id).run();
+    await say(`🔗 VK ID <code>${vkId}</code> успешно привязан к этому топику. Сообщения из ВК и ТГ теперь объединены здесь.`);
     return true;
   }
 
@@ -611,8 +1903,32 @@ async function onDelete(m, env) {
 
 async function onCallback(q, env) {
   const [act, idStr] = (q.data || '').split(':');
-  if (act !== 'bc_go' && act !== 'bc_no') return;
   if (String(q.message?.chat?.id) !== String(env.GROUP_ID)) return;
+
+  if (act === 'vk_dismiss') {
+    const admin = isAdminUser(env, q.from.id) || (await isAdminId(env, q.from.id));
+    if (!admin) {
+      await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Только для админов', show_alert: true });
+      return;
+    }
+    const msgId = q.message.message_id;
+    const tid = q.message.message_thread_id;
+    const [del] = await Promise.all([
+      tg(env, 'deleteMessage', { chat_id: q.message.chat.id, message_id: msgId }).catch(() => ({ ok: false })),
+      tid ? removeTopicNoticeId(env, tid, msgId) : Promise.resolve(),
+      tg(env, 'answerCallbackQuery', { callback_query_id: q.id }).catch(() => {}),
+    ]);
+    if (!del?.ok && !/not found/i.test(del?.description || '')) {
+      await tg(env, 'editMessageReplyMarkup', {
+        chat_id: q.message.chat.id,
+        message_id: msgId,
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => {});
+    }
+    return;
+  }
+
+  if (act !== 'bc_go' && act !== 'bc_no') return;
 
   if (!(await isAdminId(env, q.from.id))) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Только для админов', show_alert: true });
@@ -668,10 +1984,11 @@ async function tickBroadcast(env) {
 
 // ---------- вспомогательное ----------
 // copyMessage: без пометки об отправителе. Используется для всего, что уходит клиентам (анонимность владельца).
-function copy(env, fromChat, msgId, toChat, threadId, replyTo) {
+function copy(env, fromChat, msgId, toChat, threadId, replyTo, captionOverride) {
   const body = { chat_id: toChat, from_chat_id: fromChat, message_id: msgId };
   if (threadId) body.message_thread_id = threadId;
   if (replyTo) body.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
+  if (captionOverride !== undefined) body.caption = captionOverride;
   return tg(env, 'copyMessage', body);
 }
 
@@ -814,6 +2131,9 @@ async function ensureSchema(env) {
   await run('blocked_bot', 'ALTER TABLE users ADD COLUMN blocked_bot INTEGER DEFAULT 0');
   await run('custom_name', 'ALTER TABLE users ADD COLUMN custom_name TEXT');
   await run('custom_username', 'ALTER TABLE users ADD COLUMN custom_username TEXT');
+  await run('vk_user_id', 'ALTER TABLE users ADD COLUMN vk_user_id INTEGER');
+  await run('last_channel', "ALTER TABLE users ADD COLUMN last_channel TEXT DEFAULT 'tg'");
+  await run('idx_users_vk', 'CREATE INDEX IF NOT EXISTS idx_users_vk ON users(vk_user_id)');
   await run('avatar_log', 'CREATE TABLE IF NOT EXISTS avatar_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, emoji_id TEXT, created_at INTEGER)');
   await run('avatars', 'CREATE TABLE IF NOT EXISTS avatars (user_id INTEGER PRIMARY KEY, file_unique_id TEXT, emoji_id TEXT, checked_at INTEGER, pending INTEGER DEFAULT 0)');
   await run('schedule', "CREATE TABLE IF NOT EXISTS schedule (day TEXT PRIMARY KEY, kind TEXT DEFAULT 'work')");
@@ -906,13 +2226,13 @@ function validateHeader(h) {
   return null;
 }
 
-// Список коллег (без звёздочек избранного и без данных владельца)
+// Список коллег (без звёздочек избранного и без данных владельца; только Telegram-пользователи user_id > 0)
 async function listColleagues(env, viewerId) {
   const admins = JSON.stringify(adminIds(env));
   const isAdm = isAdminUser(env, viewerId);
   const sql = `SELECT user_id, first_name, last_name, name, username, hidden, blocked_bot, custom_name, custom_username
                  FROM users
-                WHERE topic_id IS NOT NULL AND user_id != ?1 AND user_id NOT IN (SELECT value FROM json_each(?2))
+                WHERE topic_id IS NOT NULL AND user_id > 0 AND user_id != ?1 AND user_id NOT IN (SELECT value FROM json_each(?2))
                   AND COALESCE(banned,0) = 0
                   AND (?3 = 1 OR (COALESCE(hidden,0) = 0 AND COALESCE(blocked_bot,0) = 0))
                 ORDER BY COALESCE(first_name, name) COLLATE NOCASE`;
@@ -982,8 +2302,9 @@ async function loadAvatarLog(env) {
       ORDER BY l.id DESC LIMIT 50`
   ).all();
   return Promise.all(results.map(async (r) => {
-    const nm = userLabel(r);
-    return { id: r.id, ref: await refFor(r.user_id, env), name: nm, initial: nm.charAt(0).toUpperCase(), at: r.created_at, actual: !!r.actual };
+    const base = userLabel(r);
+    const nm = r.user_id < 0 && !/\[ВК\]/.test(base) ? `${base} [ВК]` : base;
+    return { id: r.id, ref: await refFor(r.user_id, env), name: nm, initial: base.charAt(0).toUpperCase(), at: r.created_at, actual: !!r.actual };
   }));
 }
 
@@ -1034,6 +2355,17 @@ async function photoResponse(env, userId) {
   const img = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${file.result.file_path}`);
   return new Response(img.body, {
     headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' },
+  });
+}
+
+async function vkPhotoResponse(env, vkId) {
+  const profile = await getVkUserProfile(env, vkId);
+  if (!profile.photo_url) return new Response(null, { status: 404 });
+  const img = await fetch(profile.photo_url);
+  if (!img.ok) return new Response(null, { status: 404 });
+  const ct = img.headers.get('Content-Type') || 'image/jpeg';
+  return new Response(img.body, {
+    headers: { 'Content-Type': ct, 'Cache-Control': 'private, max-age=3600' },
   });
 }
 
@@ -1255,7 +2587,7 @@ async function handleApi(request, env) {
       if (seg === 'bot') return photoResponse(env, Number(env.BOT_TOKEN.split(':')[0]));
       const target = await resolveRef(seg, env);
       if (!target || isAdminUser(env, target)) return new Response(null, { status: 404 });
-      return photoResponse(env, target);
+      return target < 0 ? vkPhotoResponse(env, Math.abs(target)) : photoResponse(env, target);
     }
 
     if (path === '/api/rename' && request.method === 'POST') {
@@ -1372,6 +2704,39 @@ async function checkAvatar(env, user) {
     `INSERT INTO avatars (user_id, file_unique_id, checked_at, pending) VALUES (?, ?, ?, 1)
      ON CONFLICT(user_id) DO UPDATE SET file_unique_id = excluded.file_unique_id, checked_at = excluded.checked_at, pending = 1`
   ).bind(user.id, uid, t).run();
+}
+
+async function checkVkAvatar(env, internalUserId, vkId, preloadedProfile = null) {
+  if (internalUserId >= 0) return; // у контактов, склеенных с Telegram, аватарка берётся из Telegram
+  await ensureAvatars(env);
+  const t = now();
+  const row = await DB(env).prepare('SELECT file_unique_id, checked_at FROM avatars WHERE user_id = ?').bind(internalUserId).first();
+  if (row && t - row.checked_at < AVATAR_CHECK_EVERY) return; // свежая проверка: в ВК не ходим
+
+  const profile = preloadedProfile || (await getVkUserProfile(env, vkId));
+  if (!profile.ok) return; // временная ошибка VK API или не задан VK_TOKEN
+
+  if (profile.first_name && profile.first_name !== 'VK') {
+    await DB(env).prepare('UPDATE users SET first_name = ?, last_name = ? WHERE user_id = ?')
+      .bind(profile.first_name || null, profile.last_name || null, internalUserId).run().catch(() => {});
+  }
+
+  let uid = null;
+  if (profile.photo_id) {
+    uid = 'vk:' + profile.photo_id;
+  } else if (profile.photo_url) {
+    try { uid = 'vk:' + new URL(profile.photo_url).pathname; }
+    catch { uid = 'vk:' + profile.photo_url.split('?')[0]; }
+  }
+
+  if (row && (row.file_unique_id || null) === uid) {
+    await DB(env).prepare('UPDATE avatars SET checked_at = ? WHERE user_id = ?').bind(t, internalUserId).run();
+    return;
+  }
+  await DB(env).prepare(
+    `INSERT INTO avatars (user_id, file_unique_id, checked_at, pending) VALUES (?, ?, ?, 1)
+     ON CONFLICT(user_id) DO UPDATE SET file_unique_id = excluded.file_unique_id, checked_at = excluded.checked_at, pending = 1`
+  ).bind(internalUserId, uid, t).run();
 }
 
 let botUserCache;
