@@ -1276,6 +1276,22 @@
       gap: 6px;
     }
     .cal-card .btn.cal-exp svg.i { width: 18px; height: 18px; }
+
+    /* Компактный режим графика: неделя целиком помещается в половину экрана без прокрутки */
+    #list.fit { padding-top: 62px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); }
+    #list.fit #cal { gap: 10px; }
+    #list.fit .cal-card { padding: 12px 14px; gap: 10px; }
+    #list.fit .cal-card .ib { width: 36px; height: 36px; }
+    #list.fit .cal-t { font-size: 16px; }
+    #list.fit .cal-g { gap: 4px 2px; }
+    #list.fit .cal-w { font-size: 11.5px; padding: 0; }
+    #list.fit .cal-g .cal-d { width: 38px; height: 38px; aspect-ratio: 1; justify-self: center; font-size: 14px; }
+    #list.fit .cal-card .btn.cal-exp { padding: 8px 14px; font-size: 13.5px; }
+    #list.fit .cal-leg { gap: 4px 12px; font-size: 12px; padding: 0 2px; }
+    #list.fit .cal-info { padding: 12px 14px; gap: 8px; }
+    #list.fit .cal-it { font-size: 15.5px; }
+    #list.fit .cal-chip { padding: 7px 4px; }
+    #list.fit .cal-line { font-size: 14px; }
     .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
     .cal-w { color: var(--hint); font-size: 12px; font-weight: 600; text-align: center; padding: 2px 0; }
     .cal-d {
@@ -1395,7 +1411,7 @@
       gap: 11px;
     }
     .cal-info > * { position: relative; z-index: 1; }
-    .cal-it { font-weight: 700; font-size: 16.5px; text-transform: capitalize; letter-spacing: -0.01em; }
+    .cal-it { font-weight: 700; font-size: 16.5px; letter-spacing: -0.01em; }
     .cal-line { display: flex; align-items: center; gap: 8px; word-break: break-word; font-size: 14.5px; font-weight: 500; }
 
     .cal-chips { display: flex; gap: 6px; }
@@ -2005,7 +2021,7 @@
 
       if (tab === 'schedule') {
         body.innerHTML =
-          '<div id="list"><div id="cal"></div></div>' +
+          '<div id="list" class="fit"><div id="cal"></div></div>' +
           '<div class="top-blur tall" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
           '<div class="sh"><div class="sec"><span>График работы</span></div><div class="cnt-pill" id="cnt"></div></div>';
         scheduleTab(my);
@@ -2560,7 +2576,8 @@
 
     function fmtDate(k) {
       var p = k.split('-');
-      return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'});
+      var t = new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'});
+      return t.charAt(0).toUpperCase() + t.slice(1);
     }
 
     function scheduleTab(my) {
@@ -2747,9 +2764,10 @@
       html += '</div>' +
         '<button type="button" class="btn ghost sm cal-exp" data-exp="1">' + ico(calExp ? 'up' : 'down') +
           '<span>' + (calExp ? 'Свернуть до недели' : 'Показать весь месяц') + '</span></button>' +
-        '<div class="cal-leg">' + KINDS.map(function(x) {
+        (calExp ? '<div class="cal-leg">' + KINDS.map(function(x) {
           return '<span><i class="' + x[2] + '"></i>' + x[1] + '</span>';
-        }).join('') + '<span><i class="k-abs"></i>Комментарий</span></div></div>' + infoHtml(map);
+        }).join('') + '<span><i class="k-abs"></i>Комментарий</span></div>' : '') +
+        '</div>' + infoHtml(map);
       box.innerHTML = html;
     }
 
