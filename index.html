@@ -873,13 +873,19 @@
       height: 100%;
       width: 100%;
       display: flex;
-      align-items: center;
-      justify-content: center;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       padding: 24px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
     }
     .lock-wrap::-webkit-scrollbar { display: none; }
+    /* Баннер + карточка: центр по вертикали, а при нехватке места — прокрутка без обрезки сверху */
+    .lock-inner {
+      width: 100%;
+      margin: auto 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
     .lock-card {
       width: 100%;
       border-radius: var(--r-xl);
@@ -1804,6 +1810,32 @@
       });
     }
 
+    // Разметка баннера — общая для главной и заглушки
+    function bannerHtml() {
+      if (!bannerVisible()) return '';
+      var url = me.banner.url || '',
+          ready = bannerUrl && bannerVer === (me.banner.v || 1);
+      return '<a class="ad-banner' + (ready ? ' on' : '') + (url ? ' link' : '') + '" id="ad-banner"' +
+               (url ? ' href="' + esc(url) + '" target="_blank" rel="noopener"' : '') + '>' +
+               '<img id="ad-img"' + (ready ? ' src="' + bannerUrl + '"' : '') + ' alt="">' +
+             '</a>';
+    }
+
+    // Клик по баннеру. true — клик обработан
+    function bannerClick(e) {
+      var ad = e.target.closest('#ad-banner');
+      if (!ad) return false;
+      e.preventDefault();
+      var u = me && me.banner && me.banner.url;
+      if (!u) return true;
+      try {
+        if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(u) && tg && tg.openTelegramLink) tg.openTelegramLink(u);
+        else if (tg && tg.openLink) tg.openLink(u);
+        else window.open(u, '_blank');
+      } catch(_) { location.href = u; }
+      return true;
+    }
+
     function bannerEncode(file) {
       return createImageBitmap(file).then(function(img) {
         var s = Math.min(1, 1000 / Math.max(img.width, img.height)),
@@ -1844,24 +1876,30 @@
 
     function lockedView() {
       setBack(false);
-      app.onclick = null;
       app.innerHTML =
         '<div class="lock-wrap">' +
-          '<div class="lock-card">' +
-            '<div class="lock-ico">' + ico('shieldLock') + '</div>' +
-            (me && me.bot ? '<div class="lock-bot">' + esc(me.bot) + '</div>' : '') +
-            '<div class="lock-title">Только для действующих коллег</div>' +
-            '<div class="lock-desc">Эта страница доступна только для действующих коллег.</div>' +
-            '<div class="lock-chat-note">' +
-              '<div class="lock-chat-ic">' + ico('chat') + '</div>' +
-              '<div class="lock-chat-tx">' +
-                '<b>Общение по-прежнему доступно</b>' +
-                '<span>Вы можете свободно писать сообщения в чат с ботом — они доходят как обычно.</span>' +
+          '<div class="lock-inner">' +
+            bannerHtml() +
+            '<div class="lock-card">' +
+              '<div class="lock-ico">' + ico('shieldLock') + '</div>' +
+              (me && me.bot ? '<div class="lock-bot">' + esc(me.bot) + '</div>' : '') +
+              '<div class="lock-title">Только для действующих коллег</div>' +
+              '<div class="lock-desc">Эта страница доступна только для действующих коллег.</div>' +
+              '<div class="lock-chat-note">' +
+                '<div class="lock-chat-ic">' + ico('chat') + '</div>' +
+                '<div class="lock-chat-tx">' +
+                  '<b>Общение по-прежнему доступно</b>' +
+                  '<span>Вы можете свободно писать сообщения в чат с ботом — они доходят как обычно.</span>' +
+                '</div>' +
               '</div>' +
+              '<button type="button" class="btn" id="lock-close">' + ico('chat') + '<span>Вернуться в чат</span></button>' +
             '</div>' +
-            '<button type="button" class="btn" id="lock-close">' + ico('chat') + '<span>Вернуться в чат</span></button>' +
           '</div>' +
         '</div>';
+
+      app.onclick = bannerClick;
+      bannerLoad();
+
       var closeBtn = $('lock-close');
       if (closeBtn) {
         closeBtn.onclick = function() {
@@ -1874,15 +1912,7 @@
     function shell() {
       setBack(false);
       var h = me.header,
-          bShow = bannerVisible(),
-          bUrl = bShow ? (me.banner.url || '') : '',
-          bReady = bShow && bannerUrl && bannerVer === (me.banner.v || 1),
-          bHtml = bShow
-            ? '<a class="ad-banner' + (bReady ? ' on' : '') + (bUrl ? ' link' : '') + '" id="ad-banner"' +
-                (bUrl ? ' href="' + esc(bUrl) + '" target="_blank" rel="noopener"' : '') + '>' +
-                '<img id="ad-img"' + (bReady ? ' src="' + bannerUrl + '"' : '') + ' alt="">' +
-              '</a>'
-            : '';
+          bHtml = bannerHtml();
       app.innerHTML =
         '<div id="stage">' +
           '<div id="home-view">' +
@@ -1917,18 +1947,7 @@
       photosLoad();
       bannerLoad();
       app.onclick = function(e) {
-        var ad = e.target.closest('#ad-banner');
-        if (ad) {
-          e.preventDefault();
-          var u = me && me.banner && me.banner.url;
-          if (!u) return;
-          try {
-            if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(u) && tg && tg.openTelegramLink) tg.openTelegramLink(u);
-            else if (tg && tg.openLink) tg.openLink(u);
-            else window.open(u, '_blank');
-          } catch(_) { location.href = u; }
-          return;
-        }
+        if (bannerClick(e)) return;
         var t = e.target.closest('[data-tab]');
         if (t) {
           var nextTab = t.getAttribute('data-tab');
