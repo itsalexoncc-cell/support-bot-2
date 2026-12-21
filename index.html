@@ -1390,7 +1390,7 @@
     .cal-mini {
       width: 50%;
       min-width: 172px;
-      align-self: center;
+      align-self: flex-start;
       border-radius: 999px;
       padding: 12px 14px 12px 12px;
       display: flex;
@@ -1399,7 +1399,7 @@
       text-align: left;
       color: var(--tx);
       transition: transform .22s var(--spring), box-shadow .22s var(--spring);
-      transform-origin: center center;
+      transform-origin: left center;
       will-change: transform, opacity;
     }
     .cal-mini > * { position: relative; z-index: 1; }
@@ -1505,7 +1505,7 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
-      transform-origin: center center;
+      transform-origin: left top;
       will-change: transform, opacity;
     }
     .cal-info > * { position: relative; z-index: 1; }
@@ -2962,8 +2962,8 @@
             ghost.style.opacity = '0';
           });
 
-          // Мини-окно плавно проявляется через Zoom
-          flipAnim(mini, 'scale(0.86)', 0, 560, 20);
+          // Мини-окно плавно проявляется от левого края
+          flipAnim(mini, 'scale(0.84)', 0, 560, 20);
 
           // Кружок числа перелетает прямо из выбранной ячейки календаря в мини-окно
           if (dayRect && miniDay) {
@@ -2974,8 +2974,8 @@
             flipAnim(miniDay, 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')', 1, 580, 0);
           }
 
-          // Карточка дня плавно появляется с эффектом Zoom (без прыжка)
-          flipAnim(info, 'scale(0.84)', 0, 560, 70);
+          // Карточка дня плавно зумится от левого края и растягивается до правого
+          flipAnim(info, 'scale(0.42, 0.86)', 0, 600, 60);
 
           calGhostTimer = setTimeout(function() {
             if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
@@ -3005,18 +3005,18 @@
               gMini = ghostW.querySelector('.cal-mini'),
               gInfo = ghostW.querySelector('.cal-info');
 
-          // Уходящая карточка дня плавно сворачивается через Zoom
+          // Уходящая карточка дня плавно сворачивается к левому краю
           void ghostW.offsetWidth;
           requestAnimationFrame(function() {
             if (!ghostW.isConnected) return;
             if (gInfo) {
-              gInfo.style.transition = 'transform 440ms ' + CAL_EASE + ', opacity 360ms ' + CAL_EASE;
-              gInfo.style.transform = 'scale(0.84)';
+              gInfo.style.transition = 'transform 460ms ' + CAL_EASE + ', opacity 360ms ' + CAL_EASE;
+              gInfo.style.transform = 'scale(0.42, 0.86)';
               gInfo.style.opacity = '0';
             }
             if (gMini) {
               gMini.style.transition = 'transform 460ms ' + CAL_EASE + ', opacity 380ms ' + CAL_EASE;
-              gMini.style.transform = 'scale(0.88)';
+              gMini.style.transform = 'scale(0.84)';
               gMini.style.opacity = '0';
             }
           });
