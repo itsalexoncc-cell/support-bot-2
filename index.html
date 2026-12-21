@@ -349,7 +349,7 @@
     /* =================================================================
        СТЕКЛЯННЫЕ КНОПКИ-ЛИНЗЫ И ПАРЯЩИЕ ВЕРХНИЕ КАПСУЛЫ
        ================================================================= */
-    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .acc, .cal-chip, .cal-mini-pill, .btn.ghost,
+    .acts .b, .ib, .add, .cnt-pill, .hide, .rn, .acc, .cal-chip, .btn.ghost,
     .sh .sec, .sub-head .stitle {
       position: relative;
       isolation: isolate;
@@ -372,7 +372,7 @@
 
     /* Преломляющий ободок по краям кнопок и парящих верхних надписей */
     .acts .b::before, .ib::before, .add::before, .cnt-pill::before, .btn::before, .hide::before,
-    .rn::before, .acc::before, .cal-chip::before, .cal-mini-pill::before, .sh .sec::before, .sub-head .stitle::before {
+    .rn::before, .acc::before, .cal-chip::before, .sh .sec::before, .sub-head .stitle::before {
       content: "";
       position: absolute;
       inset: -1px;
@@ -1378,7 +1378,7 @@
       box-shadow: 0 0 5px rgba(255, 255, 255, 0.9);
     }
 
-    /* Мини-окно выбранного дня (свёрнутый календарь) */
+    /* Мини-окно выбранного дня (полукруглая капсула в пол-экрана) */
     .cal-day-wrap {
       position: relative;
       z-index: 2;
@@ -1388,20 +1388,22 @@
       transform-origin: top center;
     }
     .cal-mini {
-      width: 100%;
-      border-radius: var(--r-lg);
-      padding: 12px 14px;
+      width: 50%;
+      min-width: 172px;
+      align-self: center;
+      border-radius: 999px;
+      padding: 12px 14px 12px 12px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       text-align: left;
       color: var(--tx);
       transition: transform .22s var(--spring), box-shadow .22s var(--spring);
-      transform-origin: top center;
+      transform-origin: center center;
       will-change: transform, opacity;
     }
     .cal-mini > * { position: relative; z-index: 1; }
-    .cal-mini:active { transform: scale(.975); }
+    .cal-mini:active { transform: scale(.965); }
     .cal-mini-day {
       position: relative;
       width: 44px;
@@ -1427,37 +1429,36 @@
       min-width: 0;
     }
     .cal-mini-date {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
       letter-spacing: -0.015em;
-      text-transform: capitalize;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .cal-mini-sub {
-      font-size: 13px;
-      font-weight: 500;
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--hint);
       margin-top: 1px;
-      text-transform: capitalize;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .cal-mini-pill {
+    .cal-mini-arrow {
       flex: none;
+      width: 24px;
+      height: 24px;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      height: 36px;
-      padding: 0 13px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
+      justify-content: center;
       color: var(--ac);
     }
-    .cal-mini-pill svg.i { width: 15px; height: 15px; }
+    .cal-mini-arrow svg {
+      width: 11px;
+      height: 8px;
+      display: block;
+    }
 
     /* Слой уходящего экрана во время плавного FLIP-перехода */
     .cal-leaving {
@@ -1504,7 +1505,7 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
-      transform-origin: top center;
+      transform-origin: center center;
       will-change: transform, opacity;
     }
     .cal-info > * { position: relative; z-index: 1; }
@@ -1591,7 +1592,7 @@
       .cal-d { max-width: 42px; font-size: 15px; }
       .cal-d.has-note::after { bottom: 3px; width: 4.5px; height: 4.5px; }
       .cal-day-wrap { gap: 10px; }
-      .cal-mini { padding: 10px 12px; }
+      .cal-mini { padding: 10px 12px 10px 10px; gap: 8px; }
       .cal-mini-day { width: 40px; height: 40px; font-size: 15.5px; }
       .cal-info { padding: 12px 13px; gap: 9px; }
       .abs-box { padding-top: 8px; gap: 6px; }
@@ -2702,13 +2703,16 @@
       return map;
     }
 
+    var SHORT_WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+        SHORT_MO = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
     function fmtDayParts(k) {
       var p = k.split('-'),
           dt = new Date(+p[0], +p[1] - 1, +p[2]);
       return {
         num: +p[2],
-        date: dt.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'}),
-        weekday: dt.toLocaleDateString('ru-RU', {weekday: 'long'})
+        date: (+p[2]) + ' ' + SHORT_MO[+p[1] - 1],
+        weekday: SHORT_WD[dt.getDay()]
       };
     }
 
@@ -2825,7 +2829,6 @@
           isAbsent = kind !== 'work',
           parts = fmtDayParts(calSel),
           kindMeta = kind ? KINDS.filter(function(x) { return x[0] === kind; })[0] : null,
-          subLabel = parts.weekday + (kindMeta ? ' · ' + kindMeta[1] : (note ? ' · Комментарий' : '')),
           h = '<div class="cal-day-wrap">';
 
       // Мини-окно выбранного дня — нажатие плавно возвращает полный календарь
@@ -2833,9 +2836,9 @@
         '<div class="cal-mini-day' + (kind ? ' ' + DAYCLS[kind] : '') + (hasN ? ' has-note' : '') + '">' + parts.num + '</div>' +
         '<div class="cal-mini-meta">' +
           '<div class="cal-mini-date">' + esc(parts.date) + '</div>' +
-          '<div class="cal-mini-sub">' + esc(subLabel) + '</div>' +
+          '<div class="cal-mini-sub">' + esc(parts.weekday) + '</div>' +
         '</div>' +
-        '<span class="cal-mini-pill">' + ico('schedule') + '<span>Календарь</span></span>' +
+        '<span class="cal-mini-arrow" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.2 1.4L6 6.6L10.8 1.4Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span>' +
       '</button>';
 
       // Карточка статуса и комментария выбранного дня
@@ -2959,9 +2962,8 @@
             ghost.style.opacity = '0';
           });
 
-          // Мини-окно мягко выплывает на своё место
-          var miniStartY = dayRect ? Math.min(48, Math.max(8, (dayRect.top - cardRect.top) * 0.22)) : 14;
-          flipAnim(mini, 'translate3d(0,' + miniStartY.toFixed(1) + 'px,0) scale(0.95)', 0, 560, 20);
+          // Мини-окно плавно проявляется через Zoom
+          flipAnim(mini, 'scale(0.86)', 0, 560, 20);
 
           // Кружок числа перелетает прямо из выбранной ячейки календаря в мини-окно
           if (dayRect && miniDay) {
@@ -2972,8 +2974,8 @@
             flipAnim(miniDay, 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')', 1, 580, 0);
           }
 
-          // Карточка дня плавно раскрывается вниз из-под мини-окна
-          flipAnim(info, 'translate3d(0,-20px,0) scale(0.97)', 0, 600, 90);
+          // Карточка дня плавно появляется с эффектом Zoom (без прыжка)
+          flipAnim(info, 'scale(0.84)', 0, 560, 70);
 
           calGhostTimer = setTimeout(function() {
             if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
@@ -3003,18 +3005,18 @@
               gMini = ghostW.querySelector('.cal-mini'),
               gInfo = ghostW.querySelector('.cal-info');
 
-          // Уходящая карточка дня плавно убирается вверх под мини-окно
+          // Уходящая карточка дня плавно сворачивается через Zoom
           void ghostW.offsetWidth;
           requestAnimationFrame(function() {
             if (!ghostW.isConnected) return;
             if (gInfo) {
-              gInfo.style.transition = 'transform 420ms ' + CAL_EASE + ', opacity 340ms ' + CAL_EASE;
-              gInfo.style.transform = 'translate3d(0,-18px,0) scale(0.97)';
+              gInfo.style.transition = 'transform 440ms ' + CAL_EASE + ', opacity 360ms ' + CAL_EASE;
+              gInfo.style.transform = 'scale(0.84)';
               gInfo.style.opacity = '0';
             }
             if (gMini) {
               gMini.style.transition = 'transform 460ms ' + CAL_EASE + ', opacity 380ms ' + CAL_EASE;
-              gMini.style.transform = 'scale(0.96)';
+              gMini.style.transform = 'scale(0.88)';
               gMini.style.opacity = '0';
             }
           });
