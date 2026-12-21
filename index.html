@@ -1388,14 +1388,15 @@
       transform-origin: top center;
     }
     .cal-mini {
-      width: 50%;
-      min-width: 172px;
+      width: fit-content;
+      min-width: 146px;
+      max-width: 52%;
       align-self: flex-start;
       border-radius: 999px;
-      padding: 12px 14px 12px 12px;
+      padding: 4px 12px 4px 4px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       text-align: left;
       color: var(--tx);
       transition: transform .22s var(--spring), box-shadow .22s var(--spring);
@@ -1403,17 +1404,17 @@
       will-change: transform, opacity;
     }
     .cal-mini > * { position: relative; z-index: 1; }
-    .cal-mini:active { transform: scale(.965); }
+    .cal-mini:active { transform: scale(.96); }
     .cal-mini-day {
       position: relative;
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       border-radius: 50%;
       flex: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 16.5px;
+      font-size: 15.5px;
       font-weight: 700;
       color: var(--tx);
       background: var(--lg-surface-soft);
@@ -1427,9 +1428,10 @@
     .cal-mini-meta {
       flex: 1;
       min-width: 0;
+      line-height: 1.15;
     }
     .cal-mini-date {
-      font-size: 15.5px;
+      font-size: 14.5px;
       font-weight: 700;
       letter-spacing: -0.015em;
       white-space: nowrap;
@@ -1437,7 +1439,7 @@
       text-overflow: ellipsis;
     }
     .cal-mini-sub {
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: 600;
       color: var(--hint);
       margin-top: 1px;
@@ -1447,8 +1449,8 @@
     }
     .cal-mini-arrow {
       flex: none;
-      width: 24px;
-      height: 24px;
+      width: 20px;
+      height: 20px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -1592,8 +1594,10 @@
       .cal-d { max-width: 42px; font-size: 15px; }
       .cal-d.has-note::after { bottom: 3px; width: 4.5px; height: 4.5px; }
       .cal-day-wrap { gap: 10px; }
-      .cal-mini { padding: 10px 12px 10px 10px; gap: 8px; }
-      .cal-mini-day { width: 40px; height: 40px; font-size: 15.5px; }
+      .cal-mini { padding: 3px 11px 3px 3px; gap: 7px; min-width: 136px; }
+      .cal-mini-day { width: 36px; height: 36px; font-size: 14.5px; }
+      .cal-mini-date { font-size: 14px; }
+      .cal-mini-sub { font-size: 11px; }
       .cal-info { padding: 12px 13px; gap: 9px; }
       .abs-box { padding-top: 8px; gap: 6px; }
       .abs-box textarea { padding: 9px 12px; font-size: 15px; }
