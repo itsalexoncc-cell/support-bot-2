@@ -435,9 +435,9 @@
     }
     #list::-webkit-scrollbar { display: none; }
 
-    /* Оптимальные отступы для раздела «График», чтобы календарь влезал на пол-экрана */
+    /* Оптимальные отступы для раздела «График», чтобы крупный календарь влезал на пол-экрана */
     #list.cal-list {
-      padding: 64px 18px calc(env(safe-area-inset-bottom, 0px) + 84px);
+      padding: 62px 16px calc(env(safe-area-inset-bottom, 0px) + 82px);
     }
 
     /* Главная прокручивается сквозь весь экран, прямо за нижней панелью навигации */
@@ -1260,46 +1260,50 @@
     }
 
     /* =================================================================
-       ГРАФИК РАБОТЫ — КОМПАКТНЫЙ КАЛЕНДАРЬ + ПЛАВНЫЙ МОРФИНГ В МИНИ-ОКНО
+       ГРАФИК РАБОТЫ — КРУПНЫЙ КАЛЕНДАРЬ + ПЛАВНЫЙ FLIP-ПЕРЕХОД В МИНИ-ОКНО
        ================================================================= */
     #cal {
       position: relative;
       display: flex;
       flex-direction: column;
       gap: 12px;
+      --cal-ease: cubic-bezier(0.32, 0.72, 0, 1);
     }
     .cal-card {
+      position: relative;
+      z-index: 2;
       border-radius: var(--r-xl);
-      padding: 14px 14px 12px;
+      padding: 16px 14px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       transform-origin: top center;
-      will-change: transform, opacity, filter;
+      will-change: transform, opacity;
     }
     .cal-card > * { position: relative; z-index: 1; }
     .cal-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .cal-h .ib { width: 36px; height: 36px; }
-    .cal-h .ib svg.i { width: 19px; height: 19px; }
-    .cal-t { font-weight: 700; font-size: 16.5px; text-transform: capitalize; letter-spacing: -0.015em; }
+    .cal-h .ib { width: 40px; height: 40px; }
+    .cal-h .ib svg.i { width: 20px; height: 20px; }
+    .cal-t { font-weight: 700; font-size: 17.5px; text-transform: capitalize; letter-spacing: -0.015em; }
     .cal-g {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
-      gap: 5px;
+      gap: 6px;
       justify-items: center;
       align-items: center;
     }
-    .cal-w { color: var(--hint); font-size: 11.5px; font-weight: 600; text-align: center; padding: 1px 0 2px; }
+    .cal-w { color: var(--hint); font-size: 12px; font-weight: 600; text-align: center; padding: 2px 0; }
     .cal-d {
       position: relative;
-      width: 36px;
-      height: 36px;
+      width: 100%;
+      max-width: 48px;
+      aspect-ratio: 1;
       border: 1px solid var(--lg-border);
       border-radius: 50%;
       background: var(--lg-surface-soft);
       color: var(--tx);
       font: inherit;
-      font-size: 14px;
+      font-size: 15.5px;
       font-weight: 500;
       display: flex;
       align-items: center;
@@ -1309,9 +1313,10 @@
         inset 0 1.5px 1px 0 var(--lg-rim-top),
         inset 0 -1.5px 2px 0 var(--lg-refract-deep),
         0 3px 8px -3px rgba(15, 23, 42, 0.08);
-      transition: transform .18s var(--spring), background .18s, box-shadow .18s;
+      transition: transform .22s var(--spring), background .2s, box-shadow .2s;
+      will-change: transform;
     }
-    .cal-d:active { transform: scale(.86); }
+    .cal-d:active { transform: scale(.88); }
     .cal-d.e { visibility: hidden; pointer-events: none; border: 0; background: none; box-shadow: none; }
     .cal-d.on, .cal-mini-day.on {
       background: linear-gradient(150deg, rgba(var(--ac-rgb), 0.96), rgba(var(--ac-rgb), 0.78));
@@ -1358,9 +1363,9 @@
     .cal-mini-day.has-note::after {
       content: "";
       position: absolute;
-      bottom: 3px;
-      width: 4.5px;
-      height: 4.5px;
+      bottom: 4px;
+      width: 5px;
+      height: 5px;
       border-radius: 50%;
       background: #ff9500;
       box-shadow: 0 0 6px rgba(255, 149, 0, 0.85);
@@ -1375,37 +1380,38 @@
 
     /* Мини-окно выбранного дня (свёрнутый календарь) */
     .cal-day-wrap {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 12px;
       transform-origin: top center;
-      will-change: transform, opacity, filter;
     }
     .cal-mini {
       width: 100%;
       border-radius: var(--r-lg);
-      padding: 10px 12px;
+      padding: 12px 14px;
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 12px;
       text-align: left;
       color: var(--tx);
-      transition: transform .2s var(--spring), box-shadow .22s var(--spring);
+      transition: transform .22s var(--spring), box-shadow .22s var(--spring);
       transform-origin: top center;
-      will-change: transform, opacity, filter;
+      will-change: transform, opacity;
     }
     .cal-mini > * { position: relative; z-index: 1; }
-    .cal-mini:active { transform: scale(.97); }
+    .cal-mini:active { transform: scale(.975); }
     .cal-mini-day {
       position: relative;
-      width: 40px;
-      height: 40px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       flex: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 15.5px;
+      font-size: 16.5px;
       font-weight: 700;
       color: var(--tx);
       background: var(--lg-surface-soft);
@@ -1414,13 +1420,14 @@
         inset 0 1.5px 1px 0 var(--lg-rim-top),
         inset 0 -1.5px 2px 0 var(--lg-refract-deep),
         0 4px 10px -3px rgba(15, 23, 42, 0.10);
+      will-change: transform;
     }
     .cal-mini-meta {
       flex: 1;
       min-width: 0;
     }
     .cal-mini-date {
-      font-size: 15.5px;
+      font-size: 16px;
       font-weight: 700;
       letter-spacing: -0.015em;
       text-transform: capitalize;
@@ -1429,7 +1436,7 @@
       text-overflow: ellipsis;
     }
     .cal-mini-sub {
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 500;
       color: var(--hint);
       margin-top: 1px;
@@ -1443,16 +1450,16 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      height: 34px;
-      padding: 0 12px;
+      height: 36px;
+      padding: 0 13px;
       border-radius: 999px;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--ac);
     }
     .cal-mini-pill svg.i { width: 15px; height: 15px; }
 
-    /* Плавные анимации переходов календаря и выбранного дня */
+    /* Слой уходящего экрана во время плавного FLIP-перехода */
     .cal-leaving {
       position: absolute;
       top: 0;
@@ -1461,54 +1468,19 @@
       z-index: 1;
       pointer-events: none;
     }
-    .cal-card.anim-expand-in {
-      animation: calExpandIn .38s var(--spring) both;
-    }
-    .cal-card.anim-collapse-out {
-      animation: calCollapseOut .30s var(--spring) forwards;
-    }
-    .cal-day-wrap.anim-day-out {
-      animation: calDayOut .26s var(--spring) forwards;
-    }
-    .cal-day-wrap.anim-day-in .cal-mini {
-      animation: calMiniIn .36s var(--spring) both;
-    }
-    .cal-day-wrap.anim-day-in .cal-info {
-      animation: calInfoIn .40s var(--spring) .04s both;
-    }
     .cal-g.anim-next {
-      animation: calSlideNext .26s var(--spring) both;
+      animation: calSlideNext .42s var(--cal-ease) both;
     }
     .cal-g.anim-prev {
-      animation: calSlidePrev .26s var(--spring) both;
+      animation: calSlidePrev .42s var(--cal-ease) both;
     }
 
-    @keyframes calCollapseOut {
-      0% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0px); }
-      100% { opacity: 0; transform: scale(0.88, 0.56) translateY(-12px); filter: blur(6px); }
-    }
-    @keyframes calExpandIn {
-      0% { opacity: 0; transform: scale(0.88, 0.72) translateY(-10px); filter: blur(5px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0px); }
-    }
-    @keyframes calMiniIn {
-      0% { opacity: 0; transform: scale(0.92) translateY(10px); filter: blur(4px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0px); }
-    }
-    @keyframes calInfoIn {
-      0% { opacity: 0; transform: translateY(18px) scale(0.96); filter: blur(4px); }
-      100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0px); }
-    }
-    @keyframes calDayOut {
-      0% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0px); }
-      100% { opacity: 0; transform: scale(0.92) translateY(12px); filter: blur(6px); }
-    }
     @keyframes calSlideNext {
-      0% { opacity: 0; transform: translateX(14px); }
+      0% { opacity: 0; transform: translateX(18px); }
       100% { opacity: 1; transform: translateX(0); }
     }
     @keyframes calSlidePrev {
-      0% { opacity: 0; transform: translateX(-14px); }
+      0% { opacity: 0; transform: translateX(-18px); }
       100% { opacity: 1; transform: translateX(0); }
     }
 
@@ -1528,11 +1500,12 @@
     .cal-note { color: var(--hint); font-size: 13.5px; }
     .cal-info {
       border-radius: var(--r-lg);
-      padding: 13px 14px;
+      padding: 14px 15px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      will-change: transform, opacity, filter;
+      gap: 11px;
+      transform-origin: top center;
+      will-change: transform, opacity;
     }
     .cal-info > * { position: relative; z-index: 1; }
     .cal-line { display: flex; align-items: center; gap: 8px; word-break: break-word; font-size: 14.5px; font-weight: 500; }
@@ -1541,7 +1514,7 @@
     .cal-chip {
       flex: 1;
       border-radius: 999px;
-      padding: 8px 4px;
+      padding: 9px 4px;
       color: var(--tx);
       font: inherit;
       font-size: 12.5px;
@@ -1601,37 +1574,37 @@
     .abs-actions .btn { flex: 1; }
     .abs-actions .btn.danger { flex: 0 0 auto; width: auto; padding: 10px 14px; }
 
-    /* Адаптация под компактное окно Telegram Mini App (пол-экрана без прокрутки) */
+    /* Адаптация под компактное окно Telegram Mini App (крупные кнопки, но без прокрутки) */
     @media (max-height: 560px) {
       #list.cal-list {
-        padding: 60px 18px calc(env(safe-area-inset-bottom, 0px) + 80px);
+        padding: 58px 14px calc(env(safe-area-inset-bottom, 0px) + 78px);
       }
       .cal-card {
-        padding: 10px 12px;
-        gap: 6px;
+        padding: 12px 11px;
+        gap: 8px;
       }
-      .cal-h .ib { width: 32px; height: 32px; }
-      .cal-h .ib svg.i { width: 17px; height: 17px; }
-      .cal-t { font-size: 15.5px; }
-      .cal-w { font-size: 11px; padding: 0; }
-      .cal-g { gap: 3px 4px; }
-      .cal-d { width: 31px; height: 31px; font-size: 13.5px; }
-      .cal-d.has-note::after { bottom: 2.5px; width: 4px; height: 4px; }
-      .cal-day-wrap { gap: 9px; }
-      .cal-mini { padding: 8px 11px; }
-      .cal-mini-day { width: 36px; height: 36px; font-size: 14.5px; }
-      .cal-info { padding: 11px 12px; gap: 8px; }
+      .cal-h .ib { width: 36px; height: 36px; }
+      .cal-h .ib svg.i { width: 18px; height: 18px; }
+      .cal-t { font-size: 16.5px; }
+      .cal-w { font-size: 11.5px; padding: 1px 0; }
+      .cal-g { gap: 4px 5px; }
+      .cal-d { max-width: 42px; font-size: 15px; }
+      .cal-d.has-note::after { bottom: 3px; width: 4.5px; height: 4.5px; }
+      .cal-day-wrap { gap: 10px; }
+      .cal-mini { padding: 10px 12px; }
+      .cal-mini-day { width: 40px; height: 40px; font-size: 15.5px; }
+      .cal-info { padding: 12px 13px; gap: 9px; }
       .abs-box { padding-top: 8px; gap: 6px; }
       .abs-box textarea { padding: 9px 12px; font-size: 15px; }
     }
-    @media (max-height: 430px) {
+    @media (max-height: 440px) {
       #list.cal-list {
-        padding: 56px 18px calc(env(safe-area-inset-bottom, 0px) + 76px);
+        padding: 54px 14px calc(env(safe-area-inset-bottom, 0px) + 74px);
       }
-      .cal-card { padding: 8px 10px; gap: 4px; }
-      .cal-h .ib { width: 30px; height: 30px; }
-      .cal-g { gap: 2px 4px; }
-      .cal-d { width: 28px; height: 28px; font-size: 13px; }
+      .cal-card { padding: 10px 10px; gap: 6px; }
+      .cal-h .ib { width: 34px; height: 34px; }
+      .cal-g { gap: 3px 4px; }
+      .cal-d { max-width: 37px; font-size: 14px; }
     }
 
     input[type=file] { font-size: 14px; padding: 9px 12px; }
@@ -2661,11 +2634,12 @@
       }).catch(function() { msg('Не удалось загрузить QR-код'); });
     }
 
-    // ---- график работы + плавный переход в мини-окно дня ----
-    var calY = null, calM = null, calSel = null, calDayOpen = false, absDrafts = {},
+    // ---- график работы + плавный FLIP-переход в мини-окно дня ----
+    var calY = null, calM = null, calSel = null, calDayOpen = false, calGhostTimer = null, absDrafts = {},
         KINDS = [['work', 'Рабочий', 'k-work'], ['sick', 'Больничный', 'k-sick'], ['vacation', 'Отпуск', 'k-vac']],
         DAYCLS = {work: 'on', sick: 'sick', vacation: 'vac'},
-        INFO = {work: 'На работе с 09:00-18:00', sick: 'На больничном', vacation: 'В отпуске'};
+        INFO = {work: 'На работе с 09:00-18:00', sick: 'На больничном', vacation: 'В отпуске'},
+        CAL_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
     function pad(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -2736,6 +2710,28 @@
         date: dt.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'}),
         weekday: dt.toLocaleDateString('ru-RU', {weekday: 'long'})
       };
+    }
+
+    // Плавная FLIP-анимация от начального состояния к финальному
+    function flipAnim(el, fromTf, fromOp, dur, delay) {
+      if (!el) return;
+      el.style.transition = 'none';
+      if (fromTf) el.style.transform = fromTf;
+      if (fromOp !== null && fromOp !== undefined) el.style.opacity = String(fromOp);
+      void el.offsetWidth;
+      requestAnimationFrame(function() {
+        if (!el.isConnected) return;
+        var d = delay || 0;
+        el.style.transition = 'transform ' + dur + 'ms ' + CAL_EASE + ' ' + d + 'ms, opacity ' + dur + 'ms ' + CAL_EASE + ' ' + d + 'ms';
+        el.style.transform = 'translate3d(0,0,0) scale(1)';
+        el.style.opacity = '1';
+        setTimeout(function() {
+          if (!el.isConnected) return;
+          el.style.transition = '';
+          el.style.transform = '';
+          el.style.opacity = '';
+        }, dur + d + 60);
+      });
     }
 
     function scheduleTab(my) {
@@ -2822,7 +2818,7 @@
       }
     }
 
-    function dayViewHtml(map, notesMap, anim) {
+    function dayViewHtml(map, notesMap) {
       var kind = map[calSel] || null,
           note = findAbsenceNote(calSel),
           hasN = !!notesMap[calSel],
@@ -2830,7 +2826,7 @@
           parts = fmtDayParts(calSel),
           kindMeta = kind ? KINDS.filter(function(x) { return x[0] === kind; })[0] : null,
           subLabel = parts.weekday + (kindMeta ? ' · ' + kindMeta[1] : (note ? ' · Комментарий' : '')),
-          h = '<div class="cal-day-wrap' + (anim === 'to-day' ? ' anim-day-in' : '') + '">';
+          h = '<div class="cal-day-wrap">';
 
       // Мини-окно выбранного дня — нажатие плавно возвращает полный календарь
       h += '<button type="button" class="cal-mini glass" id="cal-expand" aria-label="Вернуться к календарю">' +
@@ -2889,7 +2885,7 @@
           gCls = anim === 'month-next' ? ' anim-next' : (anim === 'month-prev' ? ' anim-prev' : ''),
           html = '', i;
 
-      html += '<div class="cal-card glass' + (anim === 'to-cal' ? ' anim-expand-in' : '') + '">' +
+      html += '<div class="cal-card glass">' +
         '<div class="cal-h"><button type="button" class="ib" data-m="-1" aria-label="Назад">' + ico('back') + '</button>' +
         '<div class="cal-t">' + first.toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'}) + '</div>' +
         '<button type="button" class="ib" data-m="1" aria-label="Вперёд">' + ico('next') + '</button></div>' +
@@ -2911,6 +2907,8 @@
     function drawCal(anim) {
       var box = $('cal');
       if (!box) return;
+      clearTimeout(calGhostTimer);
+
       var map = schedMap(),
           notesMap = absenceNotesMap(),
           pre = calY + '-' + pad(calM + 1) + '-', shifts = 0, r10, r100, cnt;
@@ -2923,20 +2921,129 @@
       if (cntEl) cntEl.textContent = cnt;
 
       var nextHtml = (calDayOpen && calSel)
-        ? dayViewHtml(map, notesMap, anim)
+        ? dayViewHtml(map, notesMap)
         : fullCalHtml(map, notesMap, anim);
 
-      if (anim === 'to-day' || anim === 'to-cal') {
-        var prevEl = box.querySelector(anim === 'to-day' ? '.cal-card:not(.cal-leaving)' : '.cal-day-wrap:not(.cal-leaving)');
-        if (prevEl) {
-          var ghost = prevEl.cloneNode(true);
+      if (anim === 'to-day') {
+        var prevCard = box.querySelector('.cal-card:not(.cal-leaving)');
+        if (prevCard) {
+          var cardRect = prevCard.getBoundingClientRect(),
+              srcDay = prevCard.querySelector('.cal-d[data-k="' + calSel + '"]'),
+              dayRect = srcDay ? srcDay.getBoundingClientRect() : null,
+              ghost = prevCard.cloneNode(true);
+
           ghost.removeAttribute('id');
           [].forEach.call(ghost.querySelectorAll('[id]'), function(n) { n.removeAttribute('id'); });
-          ghost.classList.remove('anim-expand-in', 'anim-day-in');
-          ghost.classList.add('cal-leaving', anim === 'to-day' ? 'anim-collapse-out' : 'anim-day-out');
+          ghost.classList.add('cal-leaving');
+          if (dayRect) {
+            var ox = (dayRect.left + dayRect.width / 2) - cardRect.left,
+                oy = (dayRect.top + dayRect.height / 2) - cardRect.top;
+            ghost.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
+            var gDay = ghost.querySelector('.cal-d[data-k="' + calSel + '"]');
+            if (gDay) gDay.style.opacity = '0';
+          }
+
           box.innerHTML = nextHtml;
           box.appendChild(ghost);
-          setTimeout(function() { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); }, 340);
+
+          var mini = box.querySelector('.cal-mini'),
+              miniDay = box.querySelector('.cal-mini-day'),
+              info = box.querySelector('.cal-info');
+
+          // Уходящий календарь плавно сжимается в точку выбранного дня
+          void ghost.offsetWidth;
+          requestAnimationFrame(function() {
+            if (!ghost.isConnected) return;
+            ghost.style.transition = 'transform 520ms ' + CAL_EASE + ', opacity 440ms ' + CAL_EASE;
+            ghost.style.transform = 'scale(0.92, 0.52) translate3d(0,-10px,0)';
+            ghost.style.opacity = '0';
+          });
+
+          // Мини-окно мягко выплывает на своё место
+          var miniStartY = dayRect ? Math.min(48, Math.max(8, (dayRect.top - cardRect.top) * 0.22)) : 14;
+          flipAnim(mini, 'translate3d(0,' + miniStartY.toFixed(1) + 'px,0) scale(0.95)', 0, 560, 20);
+
+          // Кружок числа перелетает прямо из выбранной ячейки календаря в мини-окно
+          if (dayRect && miniDay) {
+            var mRect = miniDay.getBoundingClientRect(),
+                dx = (dayRect.left + dayRect.width / 2) - (mRect.left + mRect.width / 2),
+                dy = (dayRect.top + dayRect.height / 2) - (mRect.top + mRect.height / 2),
+                sc = dayRect.width / Math.max(1, mRect.width);
+            flipAnim(miniDay, 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')', 1, 580, 0);
+          }
+
+          // Карточка дня плавно раскрывается вниз из-под мини-окна
+          flipAnim(info, 'translate3d(0,-20px,0) scale(0.97)', 0, 600, 90);
+
+          calGhostTimer = setTimeout(function() {
+            if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+          }, 620);
+          return;
+        }
+      }
+
+      if (anim === 'to-cal') {
+        var prevWrap = box.querySelector('.cal-day-wrap:not(.cal-leaving)');
+        if (prevWrap) {
+          var prevMiniDay = prevWrap.querySelector('.cal-mini-day'),
+              miniDayRect = prevMiniDay ? prevMiniDay.getBoundingClientRect() : null,
+              ghostW = prevWrap.cloneNode(true);
+
+          ghostW.removeAttribute('id');
+          [].forEach.call(ghostW.querySelectorAll('[id]'), function(n) { n.removeAttribute('id'); });
+          ghostW.classList.add('cal-leaving');
+          var gMiniDay = ghostW.querySelector('.cal-mini-day');
+          if (gMiniDay) gMiniDay.style.opacity = '0';
+
+          box.innerHTML = nextHtml;
+          box.appendChild(ghostW);
+
+          var newCard = box.querySelector('.cal-card'),
+              targetDay = (newCard && calSel) ? newCard.querySelector('.cal-d[data-k="' + calSel + '"]') : null,
+              gMini = ghostW.querySelector('.cal-mini'),
+              gInfo = ghostW.querySelector('.cal-info');
+
+          // Уходящая карточка дня плавно убирается вверх под мини-окно
+          void ghostW.offsetWidth;
+          requestAnimationFrame(function() {
+            if (!ghostW.isConnected) return;
+            if (gInfo) {
+              gInfo.style.transition = 'transform 420ms ' + CAL_EASE + ', opacity 340ms ' + CAL_EASE;
+              gInfo.style.transform = 'translate3d(0,-18px,0) scale(0.97)';
+              gInfo.style.opacity = '0';
+            }
+            if (gMini) {
+              gMini.style.transition = 'transform 460ms ' + CAL_EASE + ', opacity 380ms ' + CAL_EASE;
+              gMini.style.transform = 'scale(0.96)';
+              gMini.style.opacity = '0';
+            }
+          });
+
+          // Полный календарь плавно разворачивается обратно
+          if (newCard) {
+            if (targetDay) {
+              var ncRect = newCard.getBoundingClientRect(),
+                  tdRect = targetDay.getBoundingClientRect();
+              newCard.style.transformOrigin = ((tdRect.left + tdRect.width / 2) - ncRect.left).toFixed(1) + 'px ' +
+                Math.min(90, Math.max(0, (tdRect.top + tdRect.height / 2) - ncRect.top)).toFixed(1) + 'px';
+            } else {
+              newCard.style.transformOrigin = '50% 0%';
+            }
+            flipAnim(newCard, 'scale(0.94, 0.70) translate3d(0,-10px,0)', 0, 580, 30);
+          }
+
+          // Кружок выбранного дня плавно возвращается из мини-окна в свою ячейку календаря
+          if (miniDayRect && targetDay) {
+            var tRect = targetDay.getBoundingClientRect(),
+                dx2 = (miniDayRect.left + miniDayRect.width / 2) - (tRect.left + tRect.width / 2),
+                dy2 = (miniDayRect.top + miniDayRect.height / 2) - (tRect.top + tRect.height / 2),
+                sc2 = miniDayRect.width / Math.max(1, tRect.width);
+            flipAnim(targetDay, 'translate3d(' + dx2.toFixed(1) + 'px,' + dy2.toFixed(1) + 'px,0) scale(' + sc2.toFixed(3) + ')', 1, 600, 0);
+          }
+
+          calGhostTimer = setTimeout(function() {
+            if (ghostW.parentNode) ghostW.parentNode.removeChild(ghostW);
+          }, 620);
           return;
         }
       }
