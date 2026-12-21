@@ -868,6 +868,28 @@
     .stt.off { color: #e5484d; background: rgba(229, 72, 77, 0.15); border: 1px solid rgba(229, 72, 77, 0.28); }
     .stt.lock { color: var(--hint); background: var(--lg-surface-soft); border: 1px solid var(--lg-border); }
 
+    /* Раздел «Коллектив» — полукруглые стеклянные капсулы */
+    .ppl-list .row {
+      border-radius: 999px;
+      padding: 6px 16px 6px 6px;
+      gap: 11px;
+    }
+    .ppl-list .swipe-wrap {
+      border-radius: 999px;
+    }
+    .ppl-list .swipe-card {
+      padding: 6px 10px 6px 6px;
+    }
+    .ppl-list .swipe-del {
+      border-radius: 999px;
+    }
+    .ppl-list .nm {
+      padding: 3px 0;
+    }
+    .ppl-list .st-row {
+      margin-top: 4px;
+    }
+
     /* =================================================================
        ЗАГЛУШКА: ДОСТУП ТОЛЬКО ДЛЯ ДЕЙСТВУЮЩИХ КОЛЛЕГ
        ================================================================= */
@@ -2163,7 +2185,7 @@
       var title = TABS.filter(function(t) { return t[0] === tab; })[0][1],
           canAdd = (tab === 'notifications') && me.isAdmin;
       body.innerHTML =
-        '<div id="list"></div>' +
+        '<div id="list"' + (tab === 'colleagues' ? ' class="ppl-list"' : '') + '></div>' +
         '<div class="top-blur tall" aria-hidden="true">' + TOP_BLUR_HTML + '</div>' +
         '<div class="sh"><div class="sec"><span>' + title + '</span></div>' +
         (canAdd ? '<button class="add" id="add">Добавить</button>' : '') +
