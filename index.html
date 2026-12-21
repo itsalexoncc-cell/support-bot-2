@@ -1268,6 +1268,14 @@
     .cal-card > * { position: relative; z-index: 1; }
     .cal-h { display: flex; align-items: center; justify-content: space-between; }
     .cal-t { font-weight: 700; font-size: 17px; text-transform: capitalize; letter-spacing: -0.01em; }
+    .cal-t.wk { text-transform: none; }
+    .cal-card .btn.cal-exp {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .cal-card .btn.cal-exp svg.i { width: 18px; height: 18px; }
     .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
     .cal-w { color: var(--hint); font-size: 12px; font-weight: 600; text-align: center; padding: 2px 0; }
     .cal-d {
@@ -1726,6 +1734,8 @@
       chat: '<path d="M20 11.5a7.5 7.5 0 01-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1120 11.5z"/>',
       trash: '<path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 011.5-1.5h2A1.5 1.5 0 0114.5 5v2M7 7l.8 11.6A2 2 0 009.8 20.5h4.4a2 2 0 002-1.9L17 7M10 11v5.5M14 11v5.5"/>'
     };
+    IC.down = '<path d="M6 9l6 6 6-6"/>';
+    IC.up = '<path d="M6 15l6-6 6 6"/>';
     function ico(k) { return '<svg class="i" viewBox="0 0 24 24">' + IC[k] + '</svg>'; }
 
     // Нижняя навигация
@@ -2482,7 +2492,7 @@
     }
 
     // ---- график работы + комментарии об отсутствии в уведомления ----
-    var calY = null, calM = null, calSel = null, absDrafts = {},
+    var calY = null, calM = null, calSel = null, calExp = false, calWk = null, absDrafts = {},
         KINDS = [['work', 'Рабочий', 'k-work'], ['sick', 'Больничный', 'k-sick'], ['vacation', 'Отпуск', 'k-vac']],
         DAYCLS = {work: 'on', sick: 'sick', vacation: 'vac'},
         INFO = {work: 'На работе с 09:00-18:00', sick: 'На больничном', vacation: 'В отпуске'};
@@ -2559,6 +2569,7 @@
         calY = d.getFullYear(); calM = d.getMonth();
         calSel = calY + '-' + pad(calM + 1) + '-' + pad(d.getDate());
       }
+      if (!calWk) calWk = weekStart(kdate(calSel));
       var calEl = $('cal');
       calEl.oninput = function(e) {
         if (e.target && e.target.id === 'abs-input' && calSel) {
@@ -2568,9 +2579,25 @@
       calEl.onclick = function(e) {
         var m = e.target.closest('[data-m]');
         if (m) {
-          calM += Number(m.getAttribute('data-m'));
-          if (calM < 0) { calM = 11; calY--; }
-          if (calM > 11) { calM = 0; calY++; }
+          var dir = Number(m.getAttribute('data-m'));
+          if (calExp) {
+            calM += dir;
+            if (calM < 0) { calM = 11; calY--; }
+            if (calM > 11) { calM = 0; calY++; }
+          } else {
+            // неделя листается целиком, выбранный день сдвигается вместе с ней
+            calWk = addDays(calWk, 7 * dir);
+            calSel = dkey(addDays(kdate(calSel), 7 * dir));
+          }
+          drawCal();
+          return;
+        }
+        var ex = e.target.closest('[data-exp]');
+        if (ex) {
+          calExp = !calExp;
+          var sd = kdate(calSel);
+          if (calExp) { calY = sd.getFullYear(); calM = sd.getMonth(); }
+          else calWk = weekStart(sd);
           drawCal();
           return;
         }
@@ -2659,19 +2686,43 @@
       return h + '</div>';
     }
 
+    // ---- вспомогательные функции для недели ----
+    function dkey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function kdate(k) { var p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+    function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+    function weekStart(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+    function monthWord(d, form) {
+      return d.toLocaleDateString('ru-RU', {day: 'numeric', month: form}).replace(/^\d+\s*/, '').replace('.', '');
+    }
+    function weekTitle(a, b) {
+      if (a.getMonth() === b.getMonth()) {
+        return a.getDate() + '–' + b.getDate() + ' ' + monthWord(a, 'long') + ' ' + b.getFullYear();
+      }
+      return a.getDate() + ' ' + monthWord(a, 'short') + ' – ' + b.getDate() + ' ' + monthWord(b, 'short');
+    }
+
     function drawCal() {
       var box = $('cal');
       if (!box) return;
       var map = schedMap(),
           notesMap = absenceNotesMap(),
-          first = new Date(calY, calM, 1),
-          off = (first.getDay() + 6) % 7,
-          n = new Date(calY, calM + 1, 0).getDate(),
-          t = new Date(),
-          tk = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()),
-          pre = calY + '-' + pad(calM + 1) + '-', shifts = 0, r10, r100, cnt, html = '', i;
+          tk = dkey(new Date()),
+          shifts = 0, r10, r100, cnt, html = '', i, title, cells = [];
 
-      Object.keys(map).forEach(function(d) { if (d.indexOf(pre) === 0 && map[d] === 'work') shifts++; });
+      if (calExp) {
+        var first = new Date(calY, calM, 1),
+            off = (first.getDay() + 6) % 7,
+            n = new Date(calY, calM + 1, 0).getDate();
+        title = first.toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'});
+        for (i = 0; i < off; i++) cells.push(null);
+        for (i = 1; i <= n; i++) cells.push(calY + '-' + pad(calM + 1) + '-' + pad(i));
+      } else {
+        var ws = calWk || weekStart(kdate(calSel));
+        title = weekTitle(ws, addDays(ws, 6));
+        for (i = 0; i < 7; i++) cells.push(dkey(addDays(ws, i)));
+      }
+
+      cells.forEach(function(key) { if (key && map[key] === 'work') shifts++; });
       r10 = shifts % 10; r100 = shifts % 100;
       cnt = shifts + ' ' + (r10 === 1 && r100 !== 11 ? 'смена' : (r10 >= 2 && r10 <= 4 && (r100 < 12 || r100 > 14) ? 'смены' : 'смен'));
 
@@ -2680,22 +2731,25 @@
 
       html += '<div class="cal-card glass">' +
         '<div class="cal-h"><button class="ib" data-m="-1" aria-label="Назад">' + ico('back') + '</button>' +
-        '<div class="cal-t">' + first.toLocaleDateString('ru-RU', {month: 'long', year: 'numeric'}) + '</div>' +
+        '<div class="cal-t' + (calExp ? '' : ' wk') + '">' + esc(title) + '</div>' +
         '<button class="ib" data-m="1" aria-label="Вперёд">' + ico('next') + '</button></div><div class="cal-g">';
       ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].forEach(function(w) { html += '<div class="cal-w">' + w + '</div>'; });
-      for (i = 0; i < off; i++) html += '<div class="cal-d e"></div>';
-      for (i = 1; i <= n; i++) {
-        var key = pre + pad(i), k = map[key], hasN = !!notesMap[key];
+      cells.forEach(function(key) {
+        if (!key) { html += '<div class="cal-d e"></div>'; return; }
+        var k = map[key], hasN = !!notesMap[key];
         html += '<button class="cal-d' +
           (k ? ' ' + DAYCLS[k] : '') +
           (key === tk ? ' today' : '') +
           (key === calSel ? ' sel' : '') +
           (hasN ? ' has-note' : '') +
-          '" data-k="' + key + '">' + i + '</button>';
-      }
-      html += '</div><div class="cal-leg">' + KINDS.map(function(x) {
-        return '<span><i class="' + x[2] + '"></i>' + x[1] + '</span>';
-      }).join('') + '<span><i class="k-abs"></i>Комментарий</span></div></div>' + infoHtml(map);
+          '" data-k="' + key + '">' + (+key.slice(8)) + '</button>';
+      });
+      html += '</div>' +
+        '<button type="button" class="btn ghost sm cal-exp" data-exp="1">' + ico(calExp ? 'up' : 'down') +
+          '<span>' + (calExp ? 'Свернуть до недели' : 'Показать весь месяц') + '</span></button>' +
+        '<div class="cal-leg">' + KINDS.map(function(x) {
+          return '<span><i class="' + x[2] + '"></i>' + x[1] + '</span>';
+        }).join('') + '<span><i class="k-abs"></i>Комментарий</span></div></div>' + infoHtml(map);
       box.innerHTML = html;
     }
 
