@@ -1411,14 +1411,14 @@
     }
     .cal-mini {
       width: fit-content;
-      min-width: 146px;
-      max-width: 52%;
+      min-width: 158px;
+      max-width: 56%;
       align-self: flex-start;
       border-radius: 999px;
-      padding: 4px 12px 4px 4px;
+      padding: 7px 14px 7px 7px;
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 10px;
       text-align: left;
       color: var(--tx);
       transition: transform .22s var(--spring), box-shadow .22s var(--spring);
@@ -1616,8 +1616,8 @@
       .cal-d { max-width: 42px; font-size: 15px; }
       .cal-d.has-note::after { bottom: 3px; width: 4.5px; height: 4.5px; }
       .cal-day-wrap { gap: 10px; }
-      .cal-mini { padding: 3px 11px 3px 3px; gap: 7px; min-width: 136px; }
-      .cal-mini-day { width: 36px; height: 36px; font-size: 14.5px; }
+      .cal-mini { padding: 6px 13px 6px 6px; gap: 8px; min-width: 148px; }
+      .cal-mini-day { width: 38px; height: 38px; font-size: 15px; }
       .cal-mini-date { font-size: 14px; }
       .cal-mini-sub { font-size: 11px; }
       .cal-info { padding: 12px 13px; gap: 9px; }
@@ -1719,6 +1719,26 @@
     .toast.on {
       opacity: 1;
       transform: translate(-50%, 0) scale(1);
+    }
+
+    /* Чистый кружок загрузки по центру экрана без окна */
+    .boot-loader {
+      height: 100%;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid rgba(var(--ac-rgb), 0.18);
+      border-top-color: var(--ac);
+      animation: spin .75s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
   </style>
 </head>
@@ -3220,7 +3240,7 @@
 
       if (saved && saved.isAdmin && saved.header) start(saved);
       else if (saved && saved.canView === false) start(saved);
-      else app.innerHTML = '<div style="padding:18px"><div class="empty">Загрузка…</div></div>';
+      else app.innerHTML = '<div class="boot-loader" aria-label="Загрузка"><div class="spinner"></div></div>';
 
       go.then(function(d) { start(d.me); warm(); })
         .catch(function(e) {
