@@ -868,26 +868,45 @@
     .stt.off { color: #e5484d; background: rgba(229, 72, 77, 0.15); border: 1px solid rgba(229, 72, 77, 0.28); }
     .stt.lock { color: var(--hint); background: var(--lg-surface-soft); border: 1px solid var(--lg-border); }
 
-    /* Раздел «Коллектив» — полукруглые стеклянные капсулы */
+    /* Раздел «Коллектив» / «Люди» — компактные симметричные капсулы под аватарку */
     .ppl-list .row {
       border-radius: 999px;
-      padding: 6px 16px 6px 6px;
+      padding: 7px 16px 7px 7px;
       gap: 11px;
+      min-height: 58px;
     }
     .ppl-list .swipe-wrap {
       border-radius: 999px;
     }
     .ppl-list .swipe-card {
-      padding: 6px 10px 6px 6px;
+      padding: 7px 10px 7px 7px;
     }
     .ppl-list .swipe-del {
       border-radius: 999px;
     }
     .ppl-list .nm {
-      padding: 3px 0;
+      padding: 0;
+      line-height: 1.25;
     }
-    .ppl-list .st-row {
-      margin-top: 4px;
+    .ppl-list .nm-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .ppl-list .nm-head b {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ppl-list .nm-head .stt {
+      flex: none;
+      font-size: 10.5px;
+      line-height: 1.2;
+      padding: 2px 7px;
+      white-space: nowrap;
     }
 
     /* =================================================================
@@ -2271,11 +2290,7 @@
         list.innerHTML = items.map(function(u) {
           var adm = me.isAdmin, badges = '', attrs = ' data-u="' + esc(u.username || '') + '" data-r="' + esc(u.ref) + '" data-n="' + esc(u.name) + '"';
           if (adm) {
-            badges = '<div class="st-row">' +
-              (u.canView ? '<span class="stt on">Доступ открыт</span>' : '<span class="stt lock">Заглушка</span>') +
-              (u.blocked ? '<span class="stt off">заблокировал бота</span>' : '') +
-              (u.hidden ? '<span class="stt off">скрыт</span>' : '') +
-            '</div>';
+            badges = u.blocked ? '<span class="stt off">заблокировал бота</span>' : '';
             return '<div class="swipe-wrap"' + attrs + '>' +
               '<div class="swipe-act">' +
                 '<button type="button" class="swipe-del" aria-label="Удалить коллегу">' + ico('trash') + '<span>Удалить</span></button>' +
@@ -2285,9 +2300,9 @@
                   av(u.ref, u.initial, 's') +
                   (u.hidden ? '<span class="av-badge">' + ico('eyeoff') + '</span>' : '') +
                 '</button>' +
-                '<div class="nm"><b>' + esc(u.name) + '</b>' +
+                '<div class="nm">' +
+                  '<div class="nm-head"><b>' + esc(u.name) + '</b>' + badges + '</div>' +
                   (u.username ? '<small>@' + esc(u.username) + '</small>' : '') +
-                  badges +
                 '</div>' +
                 '<div class="row-acts">' +
                   '<button type="button" class="rn" aria-label="Изменить">' + ico('edit') + '</button>' +
